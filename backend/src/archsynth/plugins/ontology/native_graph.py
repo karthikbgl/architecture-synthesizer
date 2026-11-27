@@ -23,6 +23,7 @@ from archsynth.domain.ontology import (
 from archsynth.plugins.analyzers.static_code import analyze_code_artifact
 from archsynth.plugins.analyzers.static_doc import analyze_text_artifact
 from archsynth.plugins.base import LLMProviderPlugin, OntologyPlugin
+from archsynth.utils.map_reduce_pipeline import run_two_stage_map_reduce
 from archsynth.utils.read_profile import build_read_profile, infer_read_method, normalize_read_channel
 
 LLM_EXTRACT_SYSTEM_PROMPT = (
@@ -43,6 +44,13 @@ class NativeOntologyConfig(BaseModel):
     auto_link_terms: bool = Field(
         default=True,
         description="Automatically link discovered business terms to matching architecture entities.",
+    )
+    use_boundary_map_reduce: bool = Field(
+        default=True,
+        description=(
+            "Filter utility/test noise, cluster microservices/domains programmatically, and run "
+            "two-stage Map-Reduce LLM summarization before system synthesis."
+        ),
     )
 
 
@@ -99,9 +107,13 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
         diagrams_processed: List[str] = []
         conversations_processed: List[str] = []
 
+        has_code_artifacts = any(a.artifact_type == "code" for a in artifacts)
+        use_map_reduce = parsed.use_boundary_map_reduce and has_code_artifacts
+
         for artifact in artifacts:
             if artifact.artifact_type == "code":
-                analyze_code_artifact(artifact, ontology, root_system_id)
+                if not use_map_reduce:
+                    analyze_code_artifact(artifact, ontology, root_system_id)
                 code_files.append(artifact.title)
             else:
                 analyze_text_artifact(artifact, ontology, root_system_id)
@@ -130,11 +142,25 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
 
             if artifact.metadata.get("image_base64"):
                 images_for_llm.append((artifact.mime_type, str(artifact.metadata["image_base64"])))
-            prompt_snippets.append(
-                f"### {artifact.title} ({artifact.artifact_type})\n{artifact.content[:1200]}"
-            )
+            if not use_map_reduce:
+                prompt_snippets.append(
+                    f"### {artifact.title} ({artifact.artifact_type})\n{artifact.content[:1200]}"
+                )
 
-        if parsed.enable_llm_enrichment and llm_provider is not None and (prompt_snippets or images_for_llm):
+        if use_map_reduce:
+            domain_map = run_two_stage_map_reduce(
+                project_name=project_name,
+                artifacts=artifacts,
+                ontology=ontology,
+                root_system_id=root_system_id,
+                llm_provider=llm_provider if parsed.enable_llm_enrichment else None,
+                llm_config=llm_config,
+                images_base64=images_for_llm or None,
+            )
+            ontology.metadata["domain_map"] = domain_map
+        elif (
+            parsed.enable_llm_enrichment and llm_provider is not None and (prompt_snippets or images_for_llm)
+        ):
             self._enrich_with_llm(
                 ontology=ontology,
                 root_system_id=root_system_id,

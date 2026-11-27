@@ -50,11 +50,25 @@ describe("ArchSynth End-to-End UI Flow", () => {
           technology: "Python",
           certified: false,
           confidence: 0.9,
+          provenance: ["services/payments/api.py"],
         },
       ],
       relations: [],
-      business_terms: [],
-      metadata: {},
+      business_terms: [
+        { id: "t-1", term: "Settlement", definition: "Cleared funds", certified: true },
+      ],
+      metadata: {
+        processed_artifacts: [
+          {
+            title: "services/payments/api.py",
+            artifact_type: "code",
+            plugin_name: "local_folder",
+            location: "/repo/services/payments/api.py",
+            char_count: 420,
+            source_id: "src-1",
+          },
+        ],
+      },
     };
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -261,6 +275,12 @@ describe("ArchSynth End-to-End UI Flow", () => {
           },
         ]);
       }
+      if (url.endsWith("/sources/upload") && method === "POST") {
+        return mockJson(
+          { id: "src-zip", project_id: "prj-1", plugin_name: "local_folder", label: "repo.zip", config: { path: "/tmp/repo" } },
+          201
+        );
+      }
       if (url.endsWith("/sources") && method === "GET") return mockJson([]);
       if (url.endsWith("/sources") && method === "POST") {
         return mockJson({ id: "src-1", project_id: "prj-1", plugin_name: "local_folder", label: "Repo", config: { path: "." } }, 201);
@@ -272,7 +292,11 @@ describe("ArchSynth End-to-End UI Flow", () => {
         return mockJson({ is_valid: true, entity_count: 1, relation_count: 0, term_count: 0, certified_ratio: 0.5, errors: [], warnings: [] });
       }
       if (url.includes("/certify")) {
-        return mockJson({ ...ontology, entities: [{ ...ontology.entities[0], certified: true }] });
+        const parsedBody = init?.body ? (JSON.parse(String(init.body)) as { certified?: boolean }) : { certified: true };
+        return mockJson({
+          ...ontology,
+          entities: [{ ...ontology.entities[0], certified: parsedBody.certified ?? true }],
+        });
       }
       if (url.endsWith("/ontology/terms")) return mockJson(ontology);
       if (url.endsWith("/eval/dual-arm")) {
@@ -423,7 +447,12 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.type(screen.getByPlaceholderText("Path"), ".");
     await user.click(screen.getByRole("button", { name: "Attach Source" }));
     await waitFor(() => expect(screen.getByText("Repo")).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.upload(
+      screen.getByLabelText("Upload local repo zip or document"),
+      new File(["zipbytes"], "repo.zip", { type: "application/zip" })
+    );
+    await waitFor(() => expect(screen.getByText("repo.zip")).toBeInTheDocument());
+    await user.click(screen.getAllByRole("button", { name: "Remove" })[0]);
 
     // Ontology & NVIDIA Eval tab (including 3D Layered Orbis toggle)
     await user.click(screen.getByRole("button", { name: "Ontology" }));
@@ -431,6 +460,10 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await waitFor(() => expect(screen.getByText(/Ontology v1 built/i)).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "3D Layered (Orbis)" }));
     await user.click(screen.getByRole("button", { name: "2D Layered Diagram" }));
+    await user.click(screen.getByRole("button", { name: "Certify" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Uncertify" })).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Uncertify" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Certify" })).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Certify" }));
     await waitFor(() => expect(screen.getAllByText("Certified").length).toBeGreaterThanOrEqual(2));
     await user.type(screen.getByPlaceholderText("Certified Business Term"), "Settlement");

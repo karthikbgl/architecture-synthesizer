@@ -21,13 +21,28 @@ DEFAULT_CODE_EXTENSIONS: Set[str] = {
     ".go",
     ".rs",
     ".sql",
+    ".prisma",
+    ".proto",
+    ".graphql",
+    ".gql",
+    ".tf",
     ".yml",
     ".yaml",
     ".json",
     ".toml",
     ".md",
 }
-DEFAULT_SPECIAL_FILES: Set[str] = {"Dockerfile", "docker-compose.yml", "docker-compose.yaml"}
+DEFAULT_SPECIAL_FILES: Set[str] = {
+    "Dockerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "go.mod",
+    "Cargo.toml",
+    "Chart.yaml",
+}
 IGNORED_DIRS: Set[str] = {
     ".git",
     ".github",

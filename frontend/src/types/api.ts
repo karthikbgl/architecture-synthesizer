@@ -234,6 +234,8 @@ export interface OntologyEntity {
   technology: string;
   certified: boolean;
   confidence: number;
+  provenance?: string[];
+  tags?: string[];
 }
 
 export interface OntologyRelation {
@@ -332,6 +334,33 @@ export interface ArchitectureLensProfile {
   focus_areas: string[];
 }
 
+export interface ServiceDomainSummary {
+  service_id: string;
+  service_name: string;
+  boundary_path: string;
+  boundary_signals: string[];
+  technology: string;
+  core_business_problem: string;
+  exposed_apis: string[];
+  published_events: string[];
+  consumed_apis: string[];
+  subscribed_events: string[];
+  owned_data_entities: string[];
+  depends_on_services: string[];
+  anchor_docs: string[];
+  internal_coupling_ratio: number;
+}
+
+export interface DomainMapSummary {
+  pipeline: string;
+  total_files_scanned: number;
+  noise_files_filtered: number;
+  compression_ratio: number;
+  anchor_artifacts: string[];
+  service_count: number;
+  services: ServiceDomainSummary[];
+}
+
 export interface ApplicationSummary {
   project_name: string;
   primary_purpose: string;
@@ -341,6 +370,7 @@ export interface ApplicationSummary {
   key_workflows: string[];
   security_and_compliance: string[];
   module_summaries: ModuleSummary[];
+  domain_map?: DomainMapSummary;
   lens_id?: ArchitectureLensId;
   lens_title?: string;
   lens_tagline?: string;

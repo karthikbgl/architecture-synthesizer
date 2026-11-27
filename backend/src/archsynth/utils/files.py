@@ -26,7 +26,10 @@ def ensure_safe_path(target: str | Path, allowed_roots: Sequence[Path]) -> Path:
             return resolved
         except ValueError:
             continue
-    raise PathSecurityError(f"Path {target!r} escapes allowed root directories")
+    raise PathSecurityError(
+        f"Path {target!r} escapes allowed root directories. "
+        "Add its parent folder to ARCHSYNTH_ALLOWED_LOCAL_ROOTS or upload a .zip archive."
+    )
 
 
 def sanitize_filename(filename: str) -> str:

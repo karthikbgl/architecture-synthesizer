@@ -112,7 +112,15 @@ class Settings(BaseSettings):
 
     def resolved_allowed_roots(self) -> List[Path]:
         """Return resolved filesystem root directories allowed for local folder scanning."""
-        return [Path(root).resolve() for root in self.allowed_local_roots]
+        roots = [Path(root).expanduser().resolve() for root in self.allowed_local_roots]
+        upload_root = Path(self.upload_dir).expanduser().resolve()
+        if upload_root not in roots:
+            roots.append(upload_root)
+        if self.env == "development" and self.allowed_local_roots == ["."]:
+            home_dir = Path.home().resolve()
+            if home_dir not in roots:
+                roots.append(home_dir)
+        return roots
 
 
 @lru_cache(maxsize=1)

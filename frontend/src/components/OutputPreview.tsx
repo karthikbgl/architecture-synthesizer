@@ -295,23 +295,27 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
       ) : null}
 
       {processedArtifacts.length > 0 || readProfile?.dominant_channel ? (
-        <section className="provenance-panel">
-          <div className="row-between">
+        <details className="provenance-panel" style={{ paddingBottom: "0.5rem" }}>
+          <summary style={{ marginBottom: 0 }}>
             <strong>
               Generated From (How Information Was Read)
               {autoSelected ? " · Auto-Selected Target" : ""}
-            </strong>
-            <div className="row-gap">
-              {readProfile?.dominant_channel ? (
-                <span className="pill pill-primary">
-                  Dominant: {readProfile.dominant_channel}
-                </span>
-              ) : null}
-              <span className="pill pill-primary">Code Read: {codeFiles.length}</span>
-              <span className="pill">Docs &amp; Wikis: {docsProcessed.length}</span>
-              <span className="pill">Diagrams: {diagramsProcessed.length}</span>
-              <span className="pill">Chat: {conversations.length}</span>
-            </div>
+            </strong>{" "}
+            <small className="muted">
+              ({processedArtifacts.length} sources · Code: {codeFiles.length} · Docs:{" "}
+              {docsProcessed.length})
+            </small>
+          </summary>
+          <div className="row-gap" style={{ marginTop: "0.55rem" }}>
+            {readProfile?.dominant_channel ? (
+              <span className="pill pill-primary">
+                Dominant: {readProfile.dominant_channel}
+              </span>
+            ) : null}
+            <span className="pill pill-primary">Code Read: {codeFiles.length}</span>
+            <span className="pill">Docs &amp; Wikis: {docsProcessed.length}</span>
+            <span className="pill">Diagrams: {diagramsProcessed.length}</span>
+            <span className="pill">Chat: {conversations.length}</span>
           </div>
           {readProfile?.recommendation_reason ? (
             <p className="muted" style={{ margin: "0.4rem 0" }}>
@@ -335,7 +339,7 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
               </div>
             ) : null}
           </div>
-        </section>
+        </details>
       ) : null}
 
       {run.validation_errors.length > 0 ? (
@@ -563,6 +567,58 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
                     {ctrl}
                   </span>
                 ))}
+              </div>
+            </div>
+          ) : null}
+
+          {bundle.application_summary.domain_map &&
+          bundle.application_summary.domain_map.services.length > 0 ? (
+            <div className="provenance-panel" style={{ marginBottom: "0.85rem" }}>
+              <div className="row-between" style={{ marginBottom: "0.4rem" }}>
+                <strong>Structural Service Boundaries (Two-Stage Map-Reduce)</strong>
+                <div className="row-gap">
+                  <span className="pill pill-primary">
+                    {bundle.application_summary.domain_map.service_count} Services
+                  </span>
+                  <span className="pill">
+                    Noise Filtered: {bundle.application_summary.domain_map.noise_files_filtered}
+                  </span>
+                  <span className="pill pill-ok">
+                    Compressed:{" "}
+                    {Math.round(bundle.application_summary.domain_map.compression_ratio * 100)}%
+                  </span>
+                </div>
+              </div>
+              <div className="overflow-auto">
+                <table className="striped" style={{ marginBottom: 0 }}>
+                  <thead>
+                    <tr>
+                      <th>Service / Domain</th>
+                      <th>Business Problem</th>
+                      <th>Public APIs &amp; Events</th>
+                      <th>Owned Data</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bundle.application_summary.domain_map.services.map((svc) => (
+                      <tr key={svc.service_id}>
+                        <td>
+                          <strong>{svc.service_name}</strong>
+                          <div>
+                            <small className="muted">{svc.technology}</small>
+                          </div>
+                        </td>
+                        <td>{svc.core_business_problem}</td>
+                        <td>
+                          {[...svc.exposed_apis.slice(0, 3), ...svc.published_events.slice(0, 2)].join(
+                            ", "
+                          ) || "—"}
+                        </td>
+                        <td>{svc.owned_data_entities.slice(0, 4).join(", ") || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           ) : null}

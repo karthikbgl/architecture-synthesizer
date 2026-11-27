@@ -96,6 +96,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
   const [selectedSourcePlugin, setSelectedSourcePlugin] = useState("local_folder");
   const [sourceLabel, setSourceLabel] = useState("");
   const [sourceCfg, setSourceCfg] = useState<Record<string, unknown>>({});
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [ontology, setOntology] = useState<ArchitectureOntology | null>(null);
   const [runs, setRuns] = useState<SynthesisRunRecord[]>([]);
   const [runsLoaded, setRunsLoaded] = useState(false);
@@ -282,6 +283,23 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
     setSourceLabel("");
     setSourceCfg({});
     setNotice(`Attached source ${created.label}.`);
+  };
+
+  const handleUploadLocalFile = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    setIsUploadingFile(true);
+    try {
+      const created = await api.uploadSourceFile(project.id, file, file.name);
+      setSources((prev) => [...prev, created]);
+      setNotice(`Uploaded and attached ${created.label}.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to upload file");
+    } finally {
+      setIsUploadingFile(false);
+      e.target.value = "";
+    }
   };
 
   const handleSaveConfig = async (e: React.FormEvent): Promise<void> => {
@@ -582,6 +600,21 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                       Attach Source
                     </button>
                   </form>
+                  <hr />
+                  <label style={{ marginBottom: 0 }}>
+                    Or Upload a Local Repo (.zip), Document (.md / .docx), or Diagram (.svg / .png)
+                    <input
+                      type="file"
+                      aria-label="Upload local repo zip or document"
+                      accept=".zip,.md,.txt,.docx,.svg,.png,.jpg,.jpeg,.mmd"
+                      disabled={isUploadingFile}
+                      onChange={(e) => void handleUploadLocalFile(e)}
+                    />
+                  </label>
+                  <small className="muted">
+                    Local paths under your home directory (<code>~/...</code>) are enabled in dev
+                    mode, or zip any local folder and upload it above.
+                  </small>
                 </article>
               ) : null}
             </section>

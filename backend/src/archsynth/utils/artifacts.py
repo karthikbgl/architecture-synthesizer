@@ -379,6 +379,7 @@ def generate_application_summary(
         )
     )
 
+    domain_map = ontology.metadata.get("domain_map")
     summary: Dict[str, Any] = {
         "project_name": ontology.project_name,
         "primary_purpose": primary_purpose,
@@ -389,12 +390,37 @@ def generate_application_summary(
         "security_and_compliance": [c.name for c in controls],
         "module_summaries": module_summaries,
     }
+    if isinstance(domain_map, dict) and domain_map.get("services"):
+        summary["domain_map"] = domain_map
     if architecture_lens:
         summary["lens_id"] = str(architecture_lens["id"])
         summary["lens_title"] = str(architecture_lens["title"])
         summary["lens_tagline"] = str(architecture_lens["tagline"])
         summary["lens_insights"] = build_lens_insights(ontology, architecture_lens)
     return summary
+
+
+def _blueprint_domain_map_lines(domain_map: Any) -> List[str]:
+    if not isinstance(domain_map, dict) or not domain_map.get("services"):
+        return []
+    pct = int(float(domain_map.get("compression_ratio", 0)) * 100)
+    lines: List[str] = [
+        "## Structural Boundaries & Bounded Services (Two-Stage Map-Reduce)",
+        "",
+        f"- **Files Scanned**: {domain_map.get('total_files_scanned', 0)} · "
+        f"**Noise Filtered**: {domain_map.get('noise_files_filtered', 0)} · "
+        f"**Prompt Compression**: {pct}%",
+        "",
+        "| Service / Domain | Business Problem | Exposed APIs / Events | Owned Data |",
+        "| --- | --- | --- | --- |",
+    ]
+    for svc in domain_map["services"][:15]:
+        apis = ", ".join((svc.get("exposed_apis") or [])[:3] + (svc.get("published_events") or [])[:2])
+        data = ", ".join((svc.get("owned_data_entities") or [])[:4])
+        prob = str(svc.get("core_business_problem") or "—").replace("|", "/")[:110]
+        lines.append(f"| **{svc.get('service_name', 'Service')}** | {prob} | {apis or '—'} | {data or '—'} |")
+    lines.append("")
+    return lines
 
 
 def generate_architecture_blueprint(
@@ -428,6 +454,8 @@ def generate_architecture_blueprint(
         )
     if ontology.description:
         lines.extend([ontology.description, ""])
+
+    lines.extend(_blueprint_domain_map_lines(ontology.metadata.get("domain_map")))
 
     read_profile = ontology.metadata.get("read_profile")
     if isinstance(read_profile, dict) and read_profile.get("total_artifacts"):

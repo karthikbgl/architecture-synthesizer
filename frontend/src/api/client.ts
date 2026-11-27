@@ -169,10 +169,14 @@ export class ApiClient {
     return this.request(`/api/v1/projects/${projectId}/ontology/validate`);
   }
 
-  certifyEntity(projectId: string, entityId: string): Promise<ArchitectureOntology> {
+  certifyEntity(
+    projectId: string,
+    entityId: string,
+    certified = true
+  ): Promise<ArchitectureOntology> {
     return this.request(`/api/v1/projects/${projectId}/ontology/entities/${entityId}/certify`, {
       method: "POST",
-      body: JSON.stringify({ certified: true }),
+      body: JSON.stringify({ certified }),
     });
   }
 

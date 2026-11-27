@@ -5,6 +5,7 @@ import type {
   DiagramStyleConfig,
   DualArmBenchmarkReport,
   OntologyValidationReport,
+  ProcessedArtifactSummary,
   RetrievalReport,
 } from "../types/api";
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
@@ -205,43 +206,140 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
             )}
             <div className="overflow-auto" style={{ marginTop: "1rem" }}>
               <table className="striped">
-              <thead>
-                <tr>
-                  <th>Entity</th>
-                  <th>Kind</th>
-                  <th>Technology</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ontology.entities.map((ent) => (
-                  <tr key={ent.id}>
-                    <td>{ent.name}</td>
-                    <td>{ent.kind}</td>
-                    <td>{ent.technology || "—"}</td>
-                    <td>
-                      {ent.certified ? (
-                        <span className="pill pill-ok">Certified</span>
-                      ) : editable ? (
-                        <button
-                          type="button"
-                          className="outline btn-compact"
-                          onClick={async () => {
-                            const next = await api.certifyEntity(projectId, ent.id);
-                            onOntologyUpdated(next);
-                          }}
-                        >
-                          Certify
-                        </button>
-                      ) : (
-                        <span className="pill">Discovered</span>
-                      )}
-                    </td>
+                <thead>
+                  <tr>
+                    <th>Entity</th>
+                    <th>Kind</th>
+                    <th>Technology</th>
+                    <th>Description &amp; Source Inputs</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {ontology.entities.map((ent) => {
+                    const rels = ontology.relations.filter(
+                      (r) => r.source_id === ent.id || r.target_id === ent.id
+                    );
+                    return (
+                      <tr key={ent.id}>
+                        <td>
+                          <strong>{ent.name}</strong>
+                          <div>
+                            <small className="muted">
+                              Confidence: {Math.round((ent.confidence ?? 0) * 100)}%
+                            </small>
+                          </div>
+                        </td>
+                        <td>
+                          <code>{ent.kind}</code>
+                        </td>
+                        <td>{ent.technology || "—"}</td>
+                        <td>
+                          <div>{ent.description || "—"}</div>
+                          <div className="row-gap" style={{ marginTop: "0.25rem" }}>
+                            {(ent.provenance ?? []).length > 0 ? (
+                              (ent.provenance ?? []).slice(0, 4).map((src) => (
+                                <span key={src} className="provenance-chip">
+                                  <code>{src}</code>
+                                </span>
+                              ))
+                            ) : (
+                              <small className="muted">Source: ontology</small>
+                            )}
+                            {rels.length > 0 ? (
+                              <small className="muted">· {rels.length} link(s)</small>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="row-gap">
+                            {ent.certified ? (
+                              <>
+                                <span className="pill pill-ok">Certified</span>
+                                {editable ? (
+                                  <button
+                                    type="button"
+                                    className="outline secondary btn-compact"
+                                    onClick={async () => {
+                                      const next = await api.certifyEntity(projectId, ent.id, false);
+                                      onOntologyUpdated(next);
+                                    }}
+                                  >
+                                    Uncertify
+                                  </button>
+                                ) : null}
+                              </>
+                            ) : (
+                              <>
+                                <span className="pill">Discovered</span>
+                                {editable ? (
+                                  <button
+                                    type="button"
+                                    className="outline btn-compact"
+                                    onClick={async () => {
+                                      const next = await api.certifyEntity(projectId, ent.id, true);
+                                      onOntologyUpdated(next);
+                                    }}
+                                  >
+                                    Certify
+                                  </button>
+                                ) : null}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {Array.isArray(ontology.metadata?.processed_artifacts) &&
+            (ontology.metadata.processed_artifacts as ProcessedArtifactSummary[]).length > 0 ? (
+              <details className="provenance-panel" style={{ marginTop: "0.75rem" }}>
+                <summary style={{ marginBottom: 0 }}>
+                  <strong>
+                    Inputs Put Into Ontology (
+                    {(ontology.metadata.processed_artifacts as ProcessedArtifactSummary[]).length}{" "}
+                    items)
+                  </strong>
+                </summary>
+                <div className="provenance-list">
+                  {(ontology.metadata.processed_artifacts as ProcessedArtifactSummary[])
+                    .slice(0, 50)
+                    .map((art, idx) => (
+                      <div key={`${art.source_id}-${art.title}-${idx}`} className="provenance-chip">
+                        <span className="pill pill-ok">{art.artifact_type}</span>{" "}
+                        <code>{art.title}</code>{" "}
+                        <small className="muted">
+                          ({art.plugin_name} · {art.char_count} chars)
+                        </small>
+                      </div>
+                    ))}
+                </div>
+              </details>
+            ) : null}
+
+            {ontology.business_terms.length > 0 ? (
+              <div className="provenance-panel" style={{ marginTop: "0.75rem" }}>
+                <strong>Business Terms ({ontology.business_terms.length})</strong>
+                <ul style={{ marginBottom: 0, marginTop: "0.35rem" }}>
+                  {ontology.business_terms.map((t) => (
+                    <li key={t.id}>
+                      <strong>{t.term}</strong>
+                      {t.certified ? (
+                        <>
+                          {" "}
+                          <span className="pill pill-ok">Certified</span>
+                        </>
+                      ) : null}
+                      : {t.definition}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </>
         ) : (
           <p className="muted">No ontology discovered yet. Attach sources and click Build.</p>

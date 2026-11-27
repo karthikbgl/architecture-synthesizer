@@ -133,6 +133,32 @@ describe("PluginConfigForm & OutputPreview", () => {
             lens_id: "security_architect",
             lens_title: "Security Architect",
             lens_insights: ["Security controls mapped (1): JWT."],
+            domain_map: {
+              pipeline: "two_stage_map_reduce",
+              total_files_scanned: 14,
+              noise_files_filtered: 4,
+              compression_ratio: 0.72,
+              anchor_artifacts: ["README.md"],
+              service_count: 1,
+              services: [
+                {
+                  service_id: "svc-orders",
+                  service_name: "Orders",
+                  boundary_path: "services/orders",
+                  boundary_signals: ["Dockerfile", "pyproject.toml"],
+                  technology: "FastAPI / Python",
+                  core_business_problem: "Manages customer checkout orders.",
+                  exposed_apis: ["POST /api/v1/orders"],
+                  published_events: ["order.created"],
+                  consumed_apis: [],
+                  subscribed_events: [],
+                  owned_data_entities: ["orders_ledger"],
+                  depends_on_services: [],
+                  anchor_docs: ["README.md"],
+                  internal_coupling_ratio: 0.9,
+                },
+              ],
+            },
             module_summaries: [
               {
                 name: "Demo Platform",
@@ -206,7 +232,9 @@ describe("PluginConfigForm & OutputPreview", () => {
     expect(screen.getByText("1 Errors")).toBeInTheDocument();
     expect(screen.getByText("$.nodes: missing")).toBeInTheDocument();
     expect(screen.getByText(/Stored: local_storage/i)).toBeInTheDocument();
-    expect(screen.getByText(/Generated From \(How Information Was Read\)/i)).toBeInTheDocument();
+    const provenanceHeading = screen.getByText(/Generated From \(How Information Was Read\)/i);
+    expect(provenanceHeading).toBeInTheDocument();
+    expect(provenanceHeading.closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText("Dominant: hybrid")).toBeInTheDocument();
     expect(screen.getByText("Code Read: 1")).toBeInTheDocument();
     expect(screen.getByText("Docs & Wikis: 1")).toBeInTheDocument();
