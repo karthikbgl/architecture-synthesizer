@@ -1,0 +1,81 @@
+"""Core domain models, ontology graph, evaluation DTOs, and error hierarchy."""
+
+from __future__ import annotations
+
+from archsynth.domain.errors import (
+    ArchSynthError,
+    AuthenticationError,
+    AuthorizationError,
+    ConflictError,
+    NotFoundError,
+    PluginError,
+    ValidationError,
+)
+from archsynth.domain.eval_models import (
+    ArmResult,
+    DualArmBenchmarkReport,
+    EvalBenchmarkCase,
+    JudgeReport,
+    JudgeRow,
+    RetrievalCase,
+    RetrievalReport,
+)
+from archsynth.domain.models import (
+    ChatMessageRecord,
+    EvalRunRecord,
+    IngestedArtifact,
+    OutputFormat,
+    OutputTarget,
+    ProjectConfig,
+    ProjectRecord,
+    Role,
+    SourceRecord,
+    SynthesisRunRecord,
+    UserRecord,
+)
+from archsynth.domain.ontology import (
+    ArchitectureOntology,
+    BusinessTerm,
+    OntologyEntity,
+    OntologyEntityKind,
+    OntologyQueryResult,
+    OntologyRelation,
+    OntologyValidationReport,
+    RelationPredicate,
+)
+
+__all__ = [
+    "ArchSynthError",
+    "ArchitectureOntology",
+    "ArmResult",
+    "AuthenticationError",
+    "AuthorizationError",
+    "BusinessTerm",
+    "ChatMessageRecord",
+    "ConflictError",
+    "DualArmBenchmarkReport",
+    "EvalBenchmarkCase",
+    "EvalRunRecord",
+    "IngestedArtifact",
+    "JudgeReport",
+    "JudgeRow",
+    "NotFoundError",
+    "OntologyEntity",
+    "OntologyEntityKind",
+    "OntologyQueryResult",
+    "OntologyRelation",
+    "OntologyValidationReport",
+    "OutputFormat",
+    "OutputTarget",
+    "PluginError",
+    "ProjectConfig",
+    "ProjectRecord",
+    "RelationPredicate",
+    "RetrievalCase",
+    "RetrievalReport",
+    "Role",
+    "SourceRecord",
+    "SynthesisRunRecord",
+    "UserRecord",
+    "ValidationError",
+]

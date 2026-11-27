@@ -1,0 +1,12 @@
+# Optional NVIDIA Auto Ontology + pgvector overlay:
+#   docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+
+  backend:
+    environment:
+      ARCHSYNTH_DEFAULT_ONTOLOGY_ENGINE: nvidia_auto_ontology
+      ARCHSYNTH_DEFAULT_EVAL_ENGINE: nvidia_auto_ontology_eval
+      AUTO_ONTOLOGY_BASE_URL: ${AUTO_ONTOLOGY_BASE_URL:-http://auto-ontology:8080}
+      AUTO_ONTOLOGY_API_TOKEN: ${AUTO_ONTOLOGY_API_TOKEN:-}

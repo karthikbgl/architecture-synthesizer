@@ -1,0 +1,227 @@
+{
+  "schemaVersion": "1.0.0",
+  "diagramType": "architecture",
+  "version": "v0.1.0",
+  "generatedAt": "2026-11-26T21:00:00Z",
+  "project": {
+    "name": "ArchSynth (read-from-source)",
+    "slug": "archsynth",
+    "summary": "Ontology-driven, technology-agnostic, plug-and-play architecture synthesis platform transforming Conversational UI/CLI, Wikis/Docs/Diagrams, and Source Code into schema-validated C4, Structurizr, FINOS CALM, and JSON-LD specifications with NVIDIA auto-ontology & auto-ontology-eval integration."
+  },
+  "boundaries": [
+    { "id": "access", "label": "Access Surfaces & Auth Perimeter", "layer": 0, "color": "#38bdf8" },
+    { "id": "services", "label": "Application Services & Security Core", "layer": 1, "color": "#818cf8" },
+    { "id": "plugins", "label": "Plug-and-Play Pipeline (Registry + Entry Points)", "layer": 2, "color": "#34d399" },
+    { "id": "ontology_eval", "label": "Semantic Ontology & NVIDIA Eval Layer", "layer": 3, "color": "#fbbf24" },
+    { "id": "persistence_outputs", "label": "Persistence & Validated Output Standards", "layer": 4, "color": "#f472b6" }
+  ],
+  "nodes": [
+    {
+      "id": "react-ui",
+      "label": "React Schema-Driven UI",
+      "kind": "webclient",
+      "boundary": "access",
+      "technology": "React 19 · TypeScript (strict) · Vite",
+      "summary": "Dynamic project workspace rendering plugin forms directly from backend JSON Schemas, conversational studio, ontology certifier, NVIDIA eval runner, and JSON/YAML spec exporter.",
+      "evidence": [
+        { "path": "frontend/src/App.tsx", "role": "Root RBAC-aware shell & project dashboard" },
+        { "path": "frontend/src/components/PluginConfigForm.tsx", "role": "Schema-driven dynamic plugin form renderer" },
+        { "path": "frontend/src/pages/ProjectWorkspacePage.tsx", "role": "5-tab architecture workspace" },
+        { "path": "frontend/src/components/OntologyEvalPanel.tsx", "role": "Ontology certification & NVIDIA eval panel" }
+      ]
+    },
+    {
+      "id": "typer-cli",
+      "label": "archsynth CLI",
+      "kind": "cli",
+      "boundary": "access",
+      "technology": "Typer · Python 3.9–3.13",
+      "summary": "Full feature-parity command line interface supporting offline local execution (reusing services directly) and remote REST API mode (--api-url + JWT).",
+      "evidence": [
+        { "path": "backend/src/archsynth/cli/app.py", "role": "CLI command groups: auth, plugins, project, source, chat, ontology, eval, synthesize, admin" }
+      ]
+    },
+    {
+      "id": "fastapi-gateway",
+      "label": "FastAPI v1 REST API",
+      "kind": "api",
+      "boundary": "access",
+      "technology": "FastAPI · Uvicorn · OpenAPI 3.1",
+      "summary": "Stateless HTTP API enforcing Bearer JWT verification, RBAC roles (admin/architect/viewer), security headers middleware, typed exception mapping, and 12-Factor /health/live & /health/ready probes.",
+      "evidence": [
+        { "path": "backend/src/archsynth/main.py", "role": "App factory, CSP/HSTS/X-Frame headers, health probes" },
+        { "path": "backend/src/archsynth/api/deps.py", "role": "Bearer JWT auth & DI container resolution" },
+        { "path": "backend/src/archsynth/api/v1/__init__.py", "role": "v1 router aggregator" }
+      ]
+    },
+    {
+      "id": "service-layer",
+      "label": "DRY Domain Services & DI Container",
+      "kind": "service",
+      "boundary": "services",
+      "technology": "Python · Pydantic v2 · Dependency Injection",
+      "summary": "Single orchestration layer shared identically by FastAPI and CLI: AuthService, ProjectService, IngestionService, OntologyService, EvalService, and SynthesisService.",
+      "evidence": [
+        { "path": "backend/src/archsynth/container.py", "role": "Unified AppContainer wiring 12-Factor Settings to services" },
+        { "path": "backend/src/archsynth/services/auth_service.py", "role": "Scrypt password auth, JWT issuance, RBAC enforcement" },
+        { "path": "backend/src/archsynth/services/project_service.py", "role": "Per-project plugin config validation & Fernet secret preservation" },
+        { "path": "backend/src/archsynth/services/synthesis_service.py", "role": "End-to-end Discover -> Render -> Validate -> Serialize orchestration" }
+      ]
+    },
+    {
+      "id": "dry-utils",
+      "label": "Centralized Security & DRY Utils",
+      "kind": "library",
+      "boundary": "services",
+      "technology": "cryptography · httpx · defusedxml · structlog",
+      "summary": "Eliminates code duplication while enforcing shift-left security controls: Scrypt/JWT/Fernet crypto, SSRF-guarded HTTP client with retries, path-traversal-guarded file I/O, JSON/YAML schema validation, and secret-redacting JSON logs.",
+      "evidence": [
+        { "path": "backend/src/archsynth/utils/crypto.py", "role": "Scrypt, JWT HS256/512, Fernet SecretCipher, secret redaction" },
+        { "path": "backend/src/archsynth/utils/http.py", "role": "SafeHttpClient with SSRF IP/scheme validation & exponential backoff" },
+        { "path": "backend/src/archsynth/utils/files.py", "role": "Allowed-root path confinement, filename sanitization, size limits" },
+        { "path": "backend/src/archsynth/utils/serialization.py", "role": "Canonical JSON/YAML serialization & Draft 2020-12 JSON Schema validation" }
+      ]
+    },
+    {
+      "id": "plugin-registry",
+      "label": "Dynamic Plugin Registry",
+      "kind": "registry",
+      "boundary": "plugins",
+      "technology": "ABCs · importlib.metadata entry_points",
+      "summary": "Discovers and validates 22 built-in plugins plus third-party pip-installed plugins across 6 categories, exporting Pydantic JSON Schemas for zero-duplication UI/CLI forms.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/base.py", "role": "Plugin ABC contracts & PluginDescriptor schema export" },
+        { "path": "backend/src/archsynth/plugins/registry.py", "role": "Category-typed PluginRegistry & entry_points loader" }
+      ]
+    },
+    {
+      "id": "source-connectors",
+      "label": "7 Input Source Plugins & Analyzers",
+      "kind": "connectors",
+      "boundary": "plugins",
+      "technology": "AST · python-docx · defusedxml · REST APIs",
+      "summary": "Ingests Conversational UI, Local Folders, GitHub, GitLab, Confluence, Word/Markdown docs, and SVG/PNG/Mermaid/PlantUML diagrams into normalized IngestedArtifacts enriched by deterministic code/SQL/IaC/doc analyzers.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/sources/local_folder.py", "role": "Sandboxed filesystem repository scanner" },
+        { "path": "backend/src/archsynth/plugins/sources/github.py", "role": "GitHub REST API v3 connector" },
+        { "path": "backend/src/archsynth/plugins/sources/gitlab.py", "role": "GitLab REST API v4 connector" },
+        { "path": "backend/src/archsynth/plugins/sources/confluence.py", "role": "Confluence Cloud/Server wiki connector" },
+        { "path": "backend/src/archsynth/plugins/sources/document.py", "role": "Word (.docx) & Markdown parser" },
+        { "path": "backend/src/archsynth/plugins/sources/diagram.py", "role": "XXE-safe defusedxml SVG & multimodal diagram connector" },
+        { "path": "backend/src/archsynth/plugins/analyzers/static_code.py", "role": "Python AST, package.json, pyproject, Docker Compose, SQL DDL analyzer" }
+      ]
+    },
+    {
+      "id": "llm-providers",
+      "label": "5 Pluggable LLM Providers",
+      "kind": "ai",
+      "boundary": "plugins",
+      "technology": "Mock · OpenAI · Anthropic · Gemini · Ollama",
+      "summary": "Provider-agnostic multimodal completion layer supporting text and diagram vision inference through SafeHttpClient plus an offline deterministic Mock provider.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/llm/mock.py", "role": "Deterministic offline provider for CI & tests" },
+        { "path": "backend/src/archsynth/plugins/llm/openai.py", "role": "OpenAI Chat & Vision adapter" },
+        { "path": "backend/src/archsynth/plugins/llm/anthropic.py", "role": "Anthropic Claude Messages & Vision adapter" },
+        { "path": "backend/src/archsynth/plugins/llm/gemini.py", "role": "Google Gemini GenerateContent & Vision adapter" },
+        { "path": "backend/src/archsynth/plugins/llm/ollama.py", "role": "Air-gapped local Ollama adapter" }
+      ]
+    },
+    {
+      "id": "ontology-engine",
+      "label": "Semantic Architecture Ontology + NVIDIA Auto Ontology",
+      "kind": "ontology",
+      "boundary": "ontology_eval",
+      "technology": "Native Semantic Graph · NVIDIA/auto-ontology",
+      "summary": "Implements the 5-stage Discover -> Ground -> Validate -> Expose -> Learn lifecycle over typed entities, semantic triples, provenance, and certified business terms, with pluggable NVIDIA Auto Ontology API/SDK grounding.",
+      "evidence": [
+        { "path": "backend/src/archsynth/domain/ontology.py", "role": "Canonical ArchitectureOntology graph, validation, query & certification" },
+        { "path": "backend/src/archsynth/plugins/ontology/native_graph.py", "role": "Zero-dependency built-in hybrid ontology engine" },
+        { "path": "backend/src/archsynth/plugins/ontology/nvidia_auto_ontology.py", "role": "NVIDIA auto-ontology readiness, compile, term search & Q&A adapter" }
+      ]
+    },
+    {
+      "id": "eval-engine",
+      "label": "NVIDIA auto-ontology-eval Suite",
+      "kind": "evaluation",
+      "boundary": "ontology_eval",
+      "technology": "Dual-Arm Benchmark · Retrieval · Standalone Judge",
+      "summary": "Quantifies ontology grounding lift via Dual-Arm comparative evaluation (raw baseline vs. ontology-grounded treatment), Retrieval metrics (Precision@K, Recall@K, MRR), and standalone CSV/JSON judge re-scoring.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/eval/native_eval.py", "role": "Core dual-arm, retrieval & judge scoring algorithms" },
+        { "path": "backend/src/archsynth/plugins/eval/nvidia_auto_ontology_eval.py", "role": "NVIDIA auto-ontology-eval compatible CSV/JSON judge & suite adapter" }
+      ]
+    },
+    {
+      "id": "sql-storage",
+      "label": "SQLAlchemy Repository (SQLite / PostgreSQL + pgvector)",
+      "kind": "database",
+      "boundary": "persistence_outputs",
+      "technology": "SQLAlchemy 2.0 · SQLite · PostgreSQL · pgvector",
+      "summary": "Pluggable repository storing users, Fernet-encrypted project/source configs, chat transcripts, versioned ontology snapshots, synthesis runs, and eval runs.",
+      "evidence": [
+        { "path": "backend/src/archsynth/storage/base.py", "role": "Repository Protocol abstraction" },
+        { "path": "backend/src/archsynth/storage/models.py", "role": "7 relational ORM tables" },
+        { "path": "backend/src/archsynth/storage/sql_repository.py", "role": "SQLite default & PostgreSQL production repository" }
+      ]
+    },
+    {
+      "id": "output-renderers",
+      "label": "C4 · Structurizr · FINOS CALM · JSON-LD Renderers",
+      "kind": "outputs",
+      "boundary": "persistence_outputs",
+      "technology": "JSON Schema Draft 2020-12 · JSON · YAML",
+      "summary": "Projects the canonical ontology into schema-validated C4 Model, Structurizr Workspace, FINOS CALM 1.0, or Ontology JSON-LD outputs serialized cleanly to JSON or YAML per project.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/outputs/c4.py", "role": "C4 Context/Container/Component renderer + schema validation" },
+        { "path": "backend/src/archsynth/plugins/outputs/structurizr.py", "role": "Structurizr Workspace renderer + schema validation" },
+        { "path": "backend/src/archsynth/plugins/outputs/calm.py", "role": "FINOS CALM 1.0 renderer + JSON Schema validation" },
+        { "path": "backend/src/archsynth/plugins/outputs/ontology_graph.py", "role": "JSON-LD Knowledge Graph exporter" },
+        { "path": "backend/src/archsynth/plugins/serializers/formats.py", "role": "JSON & YAML serializer plugins" }
+      ]
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "react-ui", "to": "fastapi-gateway", "label": "Schema-driven REST calls & uploads", "protocol": "HTTPS / JSON", "control": "Bearer JWT + CORS" },
+    { "id": "e2", "from": "typer-cli", "to": "fastapi-gateway", "label": "Remote mode API calls (--api-url)", "protocol": "HTTPS / JSON", "control": "Bearer JWT" },
+    { "id": "e3", "from": "typer-cli", "to": "service-layer", "label": "Offline local mode invocation", "protocol": "In-Process Python", "control": "RBAC + Safe Paths" },
+    { "id": "e4", "from": "fastapi-gateway", "to": "service-layer", "label": "Authenticated requests", "protocol": "FastAPI DI", "control": "JWT + RBAC Guards" },
+    { "id": "e5", "from": "service-layer", "to": "dry-utils", "label": "Crypto, SSRF HTTP, safe files, logs", "protocol": "Python API", "control": "Fernet + SSRF Guard" },
+    { "id": "e6", "from": "service-layer", "to": "plugin-registry", "label": "Resolve configured plugins & schemas", "protocol": "Registry Lookup", "control": "Pydantic Schema Validation" },
+    { "id": "e7", "from": "plugin-registry", "to": "source-connectors", "label": "Ingest code, wikis, docs, diagrams, chat", "protocol": "SourcePlugin ABC", "control": "Path & SSRF Allowlists" },
+    { "id": "e8", "from": "source-connectors", "to": "ontology-engine", "label": "Normalized IngestedArtifacts", "protocol": "Domain DTO", "control": "XXE-Safe Parsing" },
+    { "id": "e9", "from": "llm-providers", "to": "ontology-engine", "label": "Optional multimodal & semantic enrichment", "protocol": "LLMProviderPlugin", "control": "Encrypted API Keys" },
+    { "id": "e10", "from": "ontology-engine", "to": "eval-engine", "label": "Grounded ontology vs. raw baseline", "protocol": "OntologyEvalPlugin", "control": "Deterministic + LLM Judge" },
+    { "id": "e11", "from": "service-layer", "to": "sql-storage", "label": "Persist encrypted configs, runs & snapshots", "protocol": "SQLAlchemy 2.0", "control": "Fernet At-Rest Encryption" },
+    { "id": "e12", "from": "ontology-engine", "to": "output-renderers", "label": "Project ontology to C4/Structurizr/CALM", "protocol": "OutputFormatterPlugin", "control": "JSON Schema Validation" }
+  ],
+  "adrs": [
+    {
+      "id": "ADR-001",
+      "title": "Canonical Semantic Architecture Ontology as Intermediate Representation",
+      "status": "Accepted",
+      "decision": "All input connectors normalize into a typed ArchitectureOntology (Discover -> Ground -> Validate -> Expose -> Learn) rather than translating source-to-target directly.",
+      "rationale": "Reduces M x N connector-to-output complexity to M + N, preserves source provenance and human certification, and enables direct integration with NVIDIA Auto Ontology and Auto Ontology Eval."
+    },
+    {
+      "id": "ADR-002",
+      "title": "Dynamic Plugin Registry with JSON Schema Export for Schema-Driven UI",
+      "status": "Accepted",
+      "decision": "Every plugin inherits BasePlugin and exports a Pydantic v2 JSON Schema consumed by React's PluginConfigForm and the CLI.",
+      "rationale": "Guarantees zero duplicated UI/CLI forms, supports third-party Python entry_points extensions, and enforces strict server-side configuration validation."
+    },
+    {
+      "id": "ADR-003",
+      "title": "Shift-Left Security-by-Design via Centralized DRY Utilities",
+      "status": "Accepted",
+      "decision": "All cryptographic, HTTP, file I/O, and serialization logic must flow through archsynth.utils.* enforced by Semgrep, Bandit, and Ruff S-rules.",
+      "rationale": "Prevents inconsistent security controls by applying Scrypt password hashing, Fernet encryption, SSRF IP filtering, path confinement, and defusedxml XXE defense universally."
+    },
+    {
+      "id": "ADR-004",
+      "title": "Docs-as-Code with Versioned Archify JSON IR and Code-Evidence Verification",
+      "status": "Accepted",
+      "decision": "System architecture is authored as versioned JSON snapshots under .archify/snapshots/ and compiled deterministically into README.md and interactive readme.html via scripts/docs_build.py.",
+      "rationale": "Eliminates documentation drift by validating every referenced file path in CI, tracking architecture checksums across versions, and enabling before/delta/after diffs in PRs."
+    }
+  ]
+}

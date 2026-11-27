@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArchSynth (read-from-source) — Technical Docs &amp; Archify Explorer (v0.3.0)</title>
+  <style>
+    :root {
+      --bg: #0b1120; --surface: #111827; --surface-2: #1e293b; --border: #273549;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #fbbf24;
+    }
+    html[data-theme="light"] {
+      --bg: #f8fafc; --surface: #ffffff; --surface-2: #f1f5f9; --border: #cbd5e1;
+      --text: #0f172a; --muted: #475569; --accent: #0284c7; --ok: #15803d; --warn: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+    .layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
+    aside { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--border); padding: 1.25rem; }
+    main { padding: 2rem 2.5rem 4rem; max-width: 1220px; width: 100%; }
+    h1, h2, h3, h4 { margin-top: 0; letter-spacing: -0.015em; }
+    h2 { margin-top: 2.5rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
+    nav a { display: block; padding: 0.42rem 0.6rem; color: var(--muted); text-decoration: none; border-radius: 6px; font-size: 0.92rem; }
+    nav a:hover { background: var(--surface-2); color: var(--text); }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 1.25rem; }
+    .pill { display: inline-block; padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.76rem; background: var(--surface-2); border: 1px solid var(--border); }
+    .pill-ok { color: var(--ok); border-color: var(--ok); }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.15rem; margin-bottom: 1rem; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.75rem; }
+    button, input { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.7rem; font-size: 0.85rem; }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--accent); }
+    .explorer-grid { display: grid; grid-template-columns: 1fr 340px; gap: 1rem; align-items: start; }
+    .svg-stage { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; overflow: auto; min-height: 620px; padding: 0.5rem; }
+    .evidence-drawer { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; }
+    .evidence-item { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.65rem; margin-top: 0.45rem; font-size: 0.82rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    th, td { text-align: left; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 600; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; background: var(--surface-2); padding: 0.1rem 0.35rem; border-radius: 4px; }
+    pre { background: #020617; color: #e2e8f0; padding: 1rem; border-radius: 8px; overflow-x: auto; font-size: 0.82rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .method { font-weight: 700; font-size: 0.74rem; padding: 0.15rem 0.45rem; border-radius: 4px; }
+    .m-get { background: rgba(56,189,248,0.2); color: #38bdf8; }
+    .m-post { background: rgba(34,197,94,0.2); color: #22c55e; }
+    .m-patch { background: rgba(251,191,36,0.2); color: #fbbf24; }
+    .m-delete { background: rgba(239,68,68,0.2); color: #ef4444; }
+    svg text { font-family: Inter, system-ui, sans-serif; }
+    .node-box { cursor: pointer; transition: opacity 0.18s ease; }
+    .node-box rect.card-bg { fill: var(--surface); transition: stroke-width 0.15s, filter 0.15s; }
+    .node-box:hover rect.card-bg, .node-box.selected rect.card-bg { stroke-width: 2.5; filter: drop-shadow(0 0 8px rgba(56,189,248,0.35)); }
+    .node-title { fill: var(--text); font-size: 12px; font-weight: 700; }
+    .node-tech { fill: var(--muted); font-size: 10px; }
+    .edge-path { fill: none; stroke: #64748b; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.48; transition: opacity 0.18s, stroke 0.18s, stroke-width 0.18s; }
+    .edge-path.active { stroke: var(--accent); stroke-width: 2.4; opacity: 1; }
+    .edge-path.dimmed-edge { opacity: 0.12; }
+    .edge-pill rect { fill: var(--surface); stroke: var(--accent); stroke-width: 1; }
+    .edge-pill text { fill: var(--text); font-size: 9.5px; font-weight: 600; }
+    .dimmed { opacity: 0.22; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .explorer-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <h3>ArchSynth Docs</h3>
+      <p class="muted">Docs-as-Code · v0.3.0</p>
+      <div class="controls">
+        <button id="themeToggle" type="button">Toggle Light/Dark</button>
+      </div>
+      <nav>
+        <a href="#run">0. How to Run</a>
+        <a href="#archify-explorer">1. Interactive Architecture (Archify IR)</a>
+        <a href="#plugins">2. Plug-and-Play Plugins (30)</a>
+        <a href="#ontology">3. Ontology &amp; NVIDIA Modules</a>
+        <a href="#api">4. REST API Matrix (46)</a>
+        <a href="#cli">5. CLI Reference</a>
+        <a href="#security">6. 12-Factor &amp; Shift-Left Security</a>
+        <a href="#adrs">7. Architecture Decision Records</a>
+        <a href="#versioning">8. Archify Version Ledger</a>
+      </nav>
+    </aside>
+
+    <main>
+      <header>
+        <h1>ArchSynth (read-from-source)</h1>
+        <p class="muted">Ontology-driven, technology-agnostic, plug-and-play architecture synthesis platform transforming Conversational UI/CLI, Wikis/Docs/Diagrams, and Source Code into schema-validated C4, Structurizr, FINOS CALM, and JSON-LD specifications with LangGraph/LangChain project templates, Langfuse observability, and NVIDIA auto-ontology &amp; auto-ontology-eval integration.</p>
+        <div class="badge-row">
+          <span class="pill pill-ok">Archify IR v0.3.0 Verified</span>
+          <span class="pill">SHA-256: <code>3e40d72cccdd6c79</code></span>
+          <span class="pill">14 Verified Nodes · 15 Edges</span>
+          <span class="pill">30 Plugins · 46 API Endpoints</span>
+          <span class="pill pill-ok">Coverage Gate &ge; 90%</span>
+        </div>
+      </header>
+
+      <section id="run">
+        <h2>0. How to Run ArchSynth</h2>
+        <div class="card">
+          <h4>Option A — Local Development (FastAPI Backend + React UI)</h4>
+          <p class="muted">Requires Python 3.9–3.13 and Node.js 20+. Works out-of-the-box with SQLite and the offline <code>mock</code> LLM provider (no external API keys needed).</p>
+          <pre># 1. Configure 12-Factor environment
+cp .env.example .env
+
+# 2. Terminal 1 — Install backend (defaults to https://pypi.org/simple; override via PIP_INDEX_URL)
+make install-backend
+# Corporate proxy example: PIP_INDEX_URL=https://artifactory.corp.local/api/pypi/simple make install-backend
+backend/.venv/bin/archsynth admin migrate
+make dev-backend
+
+# 3. Terminal 2 — Install &amp; start React UI (http://localhost:5173)
+make install-frontend
+make dev-frontend</pre>
+        </div>
+        <div class="card">
+          <h4>Option B — CLI Only (Offline Local or Remote API)</h4>
+          <pre>source backend/.venv/bin/activate
+archsynth admin migrate
+archsynth project create --name "Payments Platform" --target calm --format yaml --ontology-engine nvidia_auto_ontology
+archsynth source add &lt;project_id&gt; --plugin local_folder --label "Workspace" --config '{"path": "."}'
+archsynth chat send &lt;project_id&gt; -m "Customer calls Payment API which persists in Ledger Database with JWT RBAC"
+archsynth ontology discover &lt;project_id&gt; --engine nvidia_auto_ontology
+archsynth eval benchmark &lt;project_id&gt; --engine nvidia_auto_ontology_eval
+archsynth synthesize &lt;project_id&gt; --target calm --format yaml --out architecture.yaml</pre>
+        </div>
+        <div class="card">
+          <h4>Option C — Docker Compose (PostgreSQL, Optional NVIDIA pgvector &amp; OWASP ZAP DAST)</h4>
+          <pre>docker compose up --build                                                     # Full stack + PostgreSQL
+docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up --build  # With pgvector + NVIDIA defaults
+make dast-zap                                                                 # OWASP ZAP DAST scan
+make lint &amp;&amp; make sast &amp;&amp; make test-backend &amp;&amp; make test-frontend &amp;&amp; make docs-check</pre>
+        </div>
+      </section>
+
+      <section id="archify-explorer">
+        <h2>1. Interactive Architecture Explorer (Compiled from Archify JSON IR)</h2>
+        <div class="card">
+          <div class="controls">
+            <input id="nodeSearch" type="search" placeholder="Search nodes, tech, or files..." />
+            <button id="zoomOut" type="button">Zoom -</button>
+            <button id="zoomReset" type="button">100%</button>
+            <button id="zoomIn" type="button">Zoom +</button>
+            <button id="toggleLabels" type="button">Show All Edge Labels</button>
+            <button id="clearSelection" type="button">Reset Focus</button>
+            <span class="muted">Click any node to spotlight its connections &amp; verified code evidence.</span>
+          </div>
+          <div class="explorer-grid">
+            <div class="svg-stage">
+              <svg id="archSvg" width="940" height="860" viewBox="0 0 940 860" role="img" aria-label="ArchSynth Verified Architecture Diagram"></svg>
+            </div>
+            <div id="evidenceDrawer" class="evidence-drawer">
+              <h4>Code Evidence Inspector</h4>
+              <p class="muted">Select a component node in the diagram to view its verified repository paths, protocols, and security controls.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="plugins">
+        <h2>2. Plug-and-Play Plugin Registry (30 Built-in + Entry Points)</h2>
+        <p class="muted">Exported live from <code>archsynth.plugins.registry.build_default_registry()</code>. Every plugin exports a Pydantic JSON Schema consumed dynamically by React and CLI.</p>
+        <div class="controls">
+          <input id="pluginFilter" type="search" placeholder="Filter plugins by category, name, or description..." />
+        </div>
+        <table id="pluginTable">
+          <thead><tr><th>Category</th><th>ID</th><th>Display Name</th><th>Description</th><th>Config Keys</th></tr></thead>
+          <tbody><tr><td><span class='pill'>sources</span></td><td><code>confluence</code></td><td>Confluence Wiki</td><td>Reads architecture pages and runbooks from Confluence Cloud/Server.</td><td><code>base_url</code>, <code>space_key</code>, <code>page_ids</code>, <code>email</code>, <code>api_token</code></td></tr><tr><td><span class='pill'>sources</span></td><td><code>conversational</code></td><td>Conversational UI</td><td>Ingests interactive architecture Q&amp;A and chat transcripts.</td><td><code>include_assistant_messages</code>, <code>inline_notes</code></td></tr><tr><td><span class='pill'>sources</span></td><td><code>diagram</code></td><td>Architecture Diagram</td><td>Ingests SVG, PNG/JPG/WebP diagrams (with multimodal vision bridge), and Mermaid/PlantUML.</td><td><code>file_path</code>, <code>inline_diagram</code>, <code>title</code>, <code>caption</code>, <code>max_bytes</code></td></tr><tr><td><span class='pill'>sources</span></td><td><code>document</code></td><td>Word / Markdown Document</td><td>Ingests Word (.docx), Markdown (.md), and plain-text architecture docs.</td><td><code>file_path</code>, <code>inline_content</code>, <code>title</code></td></tr><tr><td><span class='pill'>sources</span></td><td><code>github</code></td><td>GitHub Repository</td><td>Reads source files, manifests, and READMEs from GitHub via REST API.</td><td><code>owner</code>, <code>repo</code>, <code>branch</code>, <code>api_base_url</code>, <code>access_token</code></td></tr><tr><td><span class='pill'>sources</span></td><td><code>gitlab</code></td><td>GitLab Repository</td><td>Reads source files and architecture specs from GitLab via REST API v4.</td><td><code>project_path</code>, <code>branch</code>, <code>api_base_url</code>, <code>access_token</code>, <code>max_files</code></td></tr><tr><td><span class='pill'>sources</span></td><td><code>local_folder</code></td><td>Local Source Folder</td><td>Reads source code, IaC, and manifests from a local filesystem directory.</td><td><code>path</code>, <code>max_files</code>, <code>max_file_bytes</code>, <code>include_extensions</code></td></tr><tr><td><span class='pill'>ontology</span></td><td><code>native_graph</code></td><td>Native Semantic Ontology Engine</td><td>Zero-dependency 5-stage architecture ontology engine (Discover, Ground, Validate, Query, Learn).</td><td><code>enable_llm_enrichment</code>, <code>auto_link_terms</code></td></tr><tr><td><span class='pill'>ontology</span></td><td><code>nvidia_auto_ontology</code></td><td>NVIDIA Auto Ontology</td><td>Connects to NVIDIA/auto-ontology (check_readiness, ingest/compile, search_terms, check_answerable, ask_question) to ground architecture ontologies against certified definitions.</td><td><code>base_url</code>, <code>api_token</code>, <code>enable_llm_enrichment</code>, <code>auto_link_terms</code>, <code>sync_catalog_on_discover</code></td></tr><tr><td><span class='pill'>eval</span></td><td><code>native_eval</code></td><td>Native Ontology Evaluator</td><td>Evaluates ontology grounding via dual-arm benchmarks, retrieval metrics, and standalone judge.</td><td><code>pass_threshold</code>, <code>use_llm_judge</code></td></tr><tr><td><span class='pill'>eval</span></td><td><code>nvidia_auto_ontology_eval</code></td><td>NVIDIA Auto Ontology Eval</td><td>NVIDIA/auto-ontology-eval compatible toolkit: dual-arm control vs. ontology-grounded benchmarking, retrieval evaluation (P@K, R@K, MRR), and standalone CSV/JSON judge re-scorer.</td><td><code>pass_threshold</code>, <code>use_llm_judge</code>, <code>eval_workers</code>, <code>benchmark_suite</code></td></tr><tr><td><span class='pill'>llm</span></td><td><code>anthropic</code></td><td>Anthropic Claude</td><td>Connects to Anthropic Claude Messages API (supports multimodal diagram vision).</td><td><code>model</code>, <code>api_key</code>, <code>base_url</code>, <code>max_tokens</code></td></tr><tr><td><span class='pill'>llm</span></td><td><code>gemini</code></td><td>Google Gemini</td><td>Connects to Google Gemini models with multimodal diagram support.</td><td><code>model</code>, <code>api_key</code>, <code>base_url</code></td></tr><tr><td><span class='pill'>llm</span></td><td><code>mock</code></td><td>Mock Provider (Offline)</td><td>Deterministic offline provider for unit tests and local development without API keys.</td><td><code>temperature</code></td></tr><tr><td><span class='pill'>llm</span></td><td><code>ollama</code></td><td>Ollama (Local)</td><td>Runs air-gapped local inference via Ollama.</td><td><code>model</code>, <code>base_url</code></td></tr><tr><td><span class='pill'>llm</span></td><td><code>openai</code></td><td>OpenAI</td><td>Connects to OpenAI or OpenAI-compatible endpoints (supports multimodal vision).</td><td><code>model</code>, <code>api_key</code>, <code>base_url</code>, <code>temperature</code></td></tr><tr><td><span class='pill'>outputs</span></td><td><code>c4</code></td><td>C4 Model</td><td>Generates C4 Model Context, Container, and Component elements and relationships.</td><td><em>none</em></td></tr><tr><td><span class='pill'>outputs</span></td><td><code>calm</code></td><td>FINOS CALM</td><td>Generates FINOS Common Architecture Language Model (CALM) nodes, interfaces, relationships, and controls.</td><td><em>none</em></td></tr><tr><td><span class='pill'>outputs</span></td><td><code>ontology_graph</code></td><td>Ontology Knowledge Graph (JSON-LD)</td><td>Exports semantic entities, triples, provenance, and certified business terms in JSON-LD.</td><td><em>none</em></td></tr><tr><td><span class='pill'>outputs</span></td><td><code>structurizr</code></td><td>Structurizr Workspace</td><td>Generates Structurizr Workspace model, relationships, views, and styles.</td><td><em>none</em></td></tr><tr><td><span class='pill'>serializers</span></td><td><code>json</code></td><td>JSON</td><td>Canonical indented JSON serialization.</td><td><em>none</em></td></tr><tr><td><span class='pill'>serializers</span></td><td><code>yaml</code></td><td>YAML</td><td>Clean, human-readable YAML serialization.</td><td><em>none</em></td></tr><tr><td><span class='pill'>workflows</span></td><td><code>langchain</code></td><td>LangChain Runnable Chain</td><td>Executes sequential LCEL-style prompt and synthesis chains with variable interpolation and per-step Langfuse tracing (auto-detects installed langchain-core SDK).</td><td><code>verbose_spans</code></td></tr><tr><td><span class='pill'>workflows</span></td><td><code>langgraph</code></td><td>LangGraph StateGraph</td><td>Executes stateful directed-graph templates with conditional validation routing and per-node Langfuse span telemetry (auto-detects installed langgraph SDK).</td><td><code>max_steps</code></td></tr><tr><td><span class='pill'>telemetry</span></td><td><code>langfuse</code></td><td>Langfuse Observability</td><td>Streams LLM generations, LangGraph/LangChain workflow spans, and ontology eval scores to Langfuse Cloud or self-hosted Langfuse via /api/public/ingestion.</td><td><code>host</code>, <code>public_key</code>, <code>secret_key</code>, <code>enabled</code></td></tr><tr><td><span class='pill'>telemetry</span></td><td><code>local</code></td><td>Local Observability Store</td><td>Records traces, spans, token estimates, and eval scores locally without outbound calls.</td><td><code>enabled</code></td></tr><tr><td><span class='pill'>storage</span></td><td><code>confluence</code></td><td>Confluence Wiki</td><td>Publishes project architecture artifacts as structured Confluence pages.</td><td><code>base_url</code>, <code>space_key</code>, <code>parent_page_id</code>, <code>email</code>, <code>api_token</code></td></tr><tr><td><span class='pill'>storage</span></td><td><code>local_storage</code></td><td>Local Architecture Store (Default)</td><td>Stores project blueprints, diagrams, and specs locally under a dedicated project hierarchy decoupled from source repositories.</td><td><code>root_dir</code></td></tr><tr><td><span class='pill'>storage</span></td><td><code>s3</code></td><td>Amazon S3 / Object Storage</td><td>Stores project architecture artifacts in S3 or S3-compatible buckets.</td><td><code>bucket</code>, <code>prefix</code>, <code>region</code>, <code>endpoint_url</code>, <code>access_key_id</code></td></tr><tr><td><span class='pill'>storage</span></td><td><code>sharepoint</code></td><td>SharePoint Document Library</td><td>Stores project architecture artifacts in Microsoft SharePoint via Graph API.</td><td><code>site_id</code>, <code>drive_id</code>, <code>folder_path</code>, <code>graph_base_url</code>, <code>access_token</code></td></tr></tbody>
+        </table>
+      </section>
+
+      <section id="ontology">
+        <h2>3. Semantic Architecture Ontology &amp; NVIDIA Modules</h2>
+        <div class="card">
+          <h3>5-Stage Lifecycle: Discover &rarr; Ground &rarr; Validate &rarr; Expose &rarr; Learn</h3>
+          <p>All 7 connectors produce normalized <code>IngestedArtifact</code> objects parsed by deterministic static analyzers (Python AST, FastAPI routes, SQL DDL, <code>docker-compose.yml</code>, Word <code>.docx</code>, Confluence HTML, <code>defusedxml</code> SVG) and optional multimodal LLMs into <code>ArchitectureOntology</code>.</p>
+          <ul>
+            <li><strong>NVIDIA <code>auto-ontology</code> (<code>nvidia_auto_ontology</code>):</strong> Connects to <code>NVIDIA/auto-ontology</code> via SSRF-safe HTTP (<code>check_readiness</code>, <code>ingestion/compile</code>, <code>terms/search</code>, <code>questions/check-answerable</code>, <code>questions/ask</code>) + optional SDK detection + <code>docker-compose.nvidia.yml</code> (<code>pgvector/pgvector:pg16</code>).</li>
+            <li><strong>NVIDIA <code>auto-ontology-eval</code> (<code>nvidia_auto_ontology_eval</code>):</strong> Dual-arm comparative benchmark (Control vs. Ontology-Grounded Treatment), Retrieval evaluation (Precision@K, Recall@K, MRR), and standalone CSV/JSON Judge re-scorer.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="api">
+        <h2>4. FastAPI v1 REST API Matrix (46 Endpoints)</h2>
+        <table>
+          <thead><tr><th>Method</th><th>Path</th><th>Tag</th><th>Operation</th></tr></thead>
+          <tbody><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/auth/audit</code></td><td>auth</td><td>List Audit Events</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/auth/login</code></td><td>auth</td><td>Login</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/auth/me</code></td><td>auth</td><td>Me</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/auth/register</code></td><td>auth</td><td>Register</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/auth/users</code></td><td>auth</td><td>List Users</td></tr><tr><td><span class='method m-patch'>PATCH</span></td><td><code>/api/v1/auth/users/{user_id}/role</code></td><td>auth</td><td>Update User Role</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/observability/dashboard</code></td><td>observability</td><td>Get Dashboard</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/observability/traces</code></td><td>observability</td><td>List Traces</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/plugins</code></td><td>plugins</td><td>List Plugins</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/plugins/{category}/{name}</code></td><td>plugins</td><td>Get Plugin Schema</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects</code></td><td>projects</td><td>List Projects</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects</code></td><td>projects</td><td>Create Project</td></tr><tr><td><span class='method m-delete'>DELETE</span></td><td><code>/api/v1/projects/{project_id}</code></td><td>projects</td><td>Delete Project</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}</code></td><td>projects</td><td>Get Project</td></tr><tr><td><span class='method m-patch'>PATCH</span></td><td><code>/api/v1/projects/{project_id}</code></td><td>projects</td><td>Update Project</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/chat</code></td><td>chat</td><td>List Messages</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/chat</code></td><td>chat</td><td>Send Message</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/eval/dual-arm</code></td><td>eval</td><td>Run Dual Arm</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/eval/judge</code></td><td>eval</td><td>Run Judge</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/eval/retrieval</code></td><td>eval</td><td>Run Retrieval</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/eval/runs</code></td><td>eval</td><td>List Eval Runs</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/ontology</code></td><td>ontology</td><td>Get Ontology</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/ontology/build</code></td><td>ontology</td><td>Build Ontology</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/ontology/entities/{entity_id}/certify</code></td><td>ontology</td><td>Certify Entity</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/ontology/nvidia/readiness</code></td><td>ontology</td><td>Nvidia Readiness</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/ontology/query</code></td><td>ontology</td><td>Query Ontology</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/ontology/terms</code></td><td>ontology</td><td>Add Business Term</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/ontology/validate</code></td><td>ontology</td><td>Validate Ontology</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/sources</code></td><td>sources</td><td>List Sources</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/sources</code></td><td>sources</td><td>Attach Source</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/sources/upload</code></td><td>sources</td><td>Upload Source File</td></tr><tr><td><span class='method m-delete'>DELETE</span></td><td><code>/api/v1/projects/{project_id}/sources/{source_id}</code></td><td>sources</td><td>Delete Source</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/synthesis</code></td><td>synthesis</td><td>Synthesize Project</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/synthesis/all-lenses</code></td><td>synthesis</td><td>Synthesize All Lenses</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/synthesis/runs</code></td><td>synthesis</td><td>List Runs</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/projects/{project_id}/synthesis/runs/{run_id}</code></td><td>synthesis</td><td>Get Run</td></tr><tr><td><span class='method m-patch'>PATCH</span></td><td><code>/api/v1/projects/{project_id}/synthesis/runs/{run_id}</code></td><td>synthesis</td><td>Update Run Artifacts</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/synthesis/runs/{run_id}/chat-edit</code></td><td>synthesis</td><td>Chat Modify Artifact</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/projects/{project_id}/synthesis/runs/{run_id}/publish</code></td><td>synthesis</td><td>Publish Run Artifacts</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/templates</code></td><td>templates</td><td>List Templates</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/templates</code></td><td>templates</td><td>Create Template</td></tr><tr><td><span class='method m-delete'>DELETE</span></td><td><code>/api/v1/templates/{template_id}</code></td><td>templates</td><td>Delete Template</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/api/v1/templates/{template_id}</code></td><td>templates</td><td>Get Template</td></tr><tr><td><span class='method m-post'>POST</span></td><td><code>/api/v1/templates/{template_id}/spin-off</code></td><td>templates</td><td>Spin Off Project</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/health/live</code></td><td>health</td><td>Liveness</td></tr><tr><td><span class='method m-get'>GET</span></td><td><code>/health/ready</code></td><td>health</td><td>Readiness</td></tr></tbody>
+        </table>
+      </section>
+
+      <section id="cli">
+        <h2>5. First-Class <code>archsynth</code> CLI (Offline Local &amp; Remote API Modes)</h2>
+        <pre>archsynth plugins list
+archsynth project create --name "Payments Platform" --target calm --format yaml --ontology-engine nvidia_auto_ontology
+archsynth source add &lt;project_id&gt; --plugin local_folder --label "Repo" --config '{"path": "."}'
+archsynth chat send &lt;project_id&gt; -m "Customer calls Payment API which persists in Ledger Database with JWT RBAC"
+archsynth ontology discover &lt;project_id&gt; --engine nvidia_auto_ontology
+archsynth eval benchmark &lt;project_id&gt; --engine nvidia_auto_ontology_eval
+archsynth eval judge-csv ./eval_results.csv
+archsynth synthesize &lt;project_id&gt; --target calm --format yaml --out architecture.yaml</pre>
+      </section>
+
+      <section id="security">
+        <h2>6. 12-Factor Architecture &amp; Shift-Left Security Controls</h2>
+        <table>
+          <thead><tr><th>Domain</th><th>Controls &amp; Libraries</th><th>Verification Gate</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Auth &amp; Crypto</strong></td><td>Scrypt password KDF, strict JWT (rejects <code>alg=none</code>), RBAC (<code>admin/architect/viewer</code>), Fernet secret encryption at rest, automatic log/API secret redaction</td><td><code>tests/security/</code> + <code>pytest</code></td></tr>
+            <tr><td><strong>Injection &amp; Perimeter</strong></td><td>SSRF IP/scheme blocker (<code>SafeHttpClient</code>), allowed-root path confinement, upload extension/size limits, <code>defusedxml</code> XXE defense, CSP/X-Frame/nosniff headers</td><td><code>bandit</code>, Semgrep, <code>tests/security/</code></td></tr>
+            <tr><td><strong>Quality &amp; Coverage</strong></td><td>Ruff (incl. <code>S</code>, <code>B</code>, <code>C90</code>), <code>mypy --strict</code>, ESLint + <code>eslint-plugin-security</code>, <code>tsc --noEmit</code></td><td>&ge; 90% enforced backend &amp; frontend</td></tr>
+            <tr><td><strong>SCA, Secrets &amp; DAST</strong></td><td><code>pip-audit</code>, <code>npm audit</code>, <code>detect-secrets</code>, <code>schemathesis</code> OpenAPI fuzzing, OWASP ZAP Automation (<code>security/zap/zap-baseline.yaml</code>)</td><td><code>make sca secrets fuzz dast-zap</code> + CI</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="adrs">
+        <h2>7. Architecture Decision Records (ADRs)</h2>
+        <article class='card adr-card'><div class='row-between'><h4>ADR-001: Canonical Semantic Architecture Ontology as Intermediate Representation</h4><span class='pill pill-ok'>Accepted</span></div><p><strong>Decision:</strong> All input connectors normalize into a typed ArchitectureOntology (Discover -&gt; Ground -&gt; Validate -&gt; Expose -&gt; Learn) rather than translating source-to-target directly.</p><p class='muted'><strong>Rationale:</strong> Reduces M x N connector-to-output complexity to M + N, preserves source provenance and human certification, and enables direct integration with NVIDIA Auto Ontology and Auto Ontology Eval.</p></article><article class='card adr-card'><div class='row-between'><h4>ADR-002: Dynamic Plugin Registry with JSON Schema Export for Schema-Driven UI</h4><span class='pill pill-ok'>Accepted</span></div><p><strong>Decision:</strong> Every plugin inherits BasePlugin and exports a Pydantic v2 JSON Schema consumed by React&#x27;s PluginConfigForm and the CLI.</p><p class='muted'><strong>Rationale:</strong> Guarantees zero duplicated UI/CLI forms for Sources, LLM providers, Ontology engines, and Langfuse monitoring.</p></article><article class='card adr-card'><div class='row-between'><h4>ADR-003: Shift-Left Security-by-Design via Centralized DRY Utilities</h4><span class='pill pill-ok'>Accepted</span></div><p><strong>Decision:</strong> All cryptographic, HTTP, file I/O, and serialization logic flows through archsynth.utils.* enforced by Semgrep, Bandit, and Ruff S-rules.</p><p class='muted'><strong>Rationale:</strong> Applies Scrypt password hashing, Fernet encryption, SSRF IP filtering, path confinement, and defusedxml XXE defense universally.</p></article><article class='card adr-card'><div class='row-between'><h4>ADR-004: Docs-as-Code with Versioned Archify JSON IR and Code-Evidence Verification</h4><span class='pill pill-ok'>Accepted</span></div><p><strong>Decision:</strong> System architecture is authored as versioned JSON snapshots under .archify/snapshots/ and compiled deterministically into README.md and interactive readme.html.</p><p class='muted'><strong>Rationale:</strong> Eliminates documentation drift by validating every referenced file path in CI and enabling before/delta/after diffs in PRs.</p></article><article class='card adr-card'><div class='row-between'><h4>ADR-005: Single-Responsibility Modular Backend Services, Domain Repositories &amp; CLI Routers</h4><span class='pill pill-ok'>Accepted</span></div><p><strong>Decision:</strong> Decompose backend orchestration into dedicated services, 8 domain SQLAlchemy repositories, isolated API middleware/exception modules, and 10 CLI command modules.</p><p class='muted'><strong>Rationale:</strong> Enforces clear bounded contexts and simplifies dependency swapping.</p></article><article class='card adr-card'><div class='row-between'><h4>ADR-006: LangGraph/LangChain Project Templates &amp; Langfuse Observability</h4><span class='pill pill-ok'>Accepted</span></div><p><strong>Decision:</strong> Introduce pluggable LangGraph/LangChain workflow templates supporting one-click project spin-off and Langfuse-compatible trace/generation/score telemetry with a built-in dashboard.</p><p class='muted'><strong>Rationale:</strong> Standardizes repeatable enterprise architecture blueprints while giving full visibility into LLM latency, token usage, and ontology evaluation scores.</p></article>
+      </section>
+
+      <section id="versioning">
+        <h2>8. Archify Docs-as-Code Version Ledger</h2>
+        <p class="muted">Regenerate with <code>make docs</code>, verify CI drift with <code>make docs-check</code>, and compare snapshots via <code>python scripts/docs_build.py --diff v0.1.0 v0.2.0</code>.</p>
+        <table>
+          <thead><tr><th>Version</th><th>Date</th><th>Snapshot IR</th><th>SHA-256</th><th>Summary</th></tr></thead>
+          <tbody><tr><td><code>v0.1.0</code></td><td>2026-11-26</td><td><code>.archify/snapshots/v0.1.0/architecture.json</code></td><td><code>43f46bb9be57f1e0</code></td><td>Initial release: 22 plug-and-play plugins, 5-stage Semantic Architecture Ontology, NVIDIA auto-ontology &amp; auto-ontology-eval modules, C4/Structurizr/CALM/JSON-LD outputs, JWT+RBAC FastAPI API, full Typer CLI, schema-driven React UI, and shift-left security gates (&gt;=90% coverage).</td></tr><tr><td><code>v0.2.0</code></td><td>2026-11-26</td><td><code>.archify/snapshots/v0.2.0/architecture.json</code></td><td><code>b4fd34301e2450f2</code></td><td>Modular backend refactoring: decomposed into 12 dedicated single-responsibility services (added SecretService, PluginCatalogService, AuditService, HealthService, SourceService, UploadService, ConversationService), 6 domain SQLAlchemy repositories, isolated API middleware/exception modules, and 8 CLI command modules.</td></tr><tr><td><code>v0.3.0</code></td><td>2026-11-26</td><td><code>.archify/snapshots/v0.3.0/architecture.json</code></td><td><code>3e40d72cccdd6c79</code></td><td>Added Langfuse LLM observability (Ingestion API sink, docker-compose.langfuse.yml, built-in React Langfuse Dashboard), LangGraph/LangChain reusable Project Templates with one-click project spin-off, and full schema-driven LLM/Ontology/Telemetry configuration UI.</td></tr></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const ARCHIFY_IR = {"schemaVersion": "1.0.0", "diagramType": "architecture", "version": "v0.3.0", "generatedAt": "2026-11-26T21:50:00Z", "project": {"name": "ArchSynth (read-from-source)", "slug": "archsynth", "summary": "Ontology-driven, technology-agnostic, plug-and-play architecture synthesis platform transforming Conversational UI/CLI, Wikis/Docs/Diagrams, and Source Code into schema-validated C4, Structurizr, FINOS CALM, and JSON-LD specifications with LangGraph/LangChain project templates, Langfuse observability, and NVIDIA auto-ontology & auto-ontology-eval integration."}, "boundaries": [{"id": "access", "label": "Access Surfaces & Auth Perimeter", "layer": 0, "color": "#38bdf8"}, {"id": "services", "label": "Modular Single-Responsibility Services & Security Core", "layer": 1, "color": "#818cf8"}, {"id": "plugins", "label": "Plug-and-Play Pipeline (26 Built-in Plugins + Entry Points)", "layer": 2, "color": "#34d399"}, {"id": "ontology_eval", "label": "Semantic Ontology, NVIDIA Eval & Langfuse Monitoring", "layer": 3, "color": "#fbbf24"}, {"id": "persistence_outputs", "label": "Domain Repositories & Validated Output Standards", "layer": 4, "color": "#f472b6"}], "nodes": [{"id": "react-ui", "label": "React UI \u00b7 Templates Studio \u00b7 Langfuse Dashboard", "kind": "webclient", "boundary": "access", "technology": "React 19 \u00b7 TypeScript \u00b7 Vite", "summary": "Schema-driven workspace with live LLM/Ontology/Langfuse configuration forms, LangGraph/LangChain Templates Studio with one-click project spin-off, and Langfuse Observability Dashboard.", "evidence": [{"path": "frontend/src/App.tsx", "role": "Top-level navigation (Projects, Templates, Langfuse Dashboard)"}, {"path": "frontend/src/components/TemplatesStudio.tsx", "role": "LangGraph/LangChain templates & one-click spin-off UI"}, {"path": "frontend/src/components/LangfuseDashboard.tsx", "role": "Langfuse KPIs, eval scores & trace span viewer"}, {"path": "frontend/src/components/PluginConfigForm.tsx", "role": "Dynamic schema-driven LLM/Source/Telemetry config form"}]}, {"id": "fastapi-gateway", "label": "FastAPI v1 REST API & Security Middleware", "kind": "api", "boundary": "access", "technology": "FastAPI \u00b7 Uvicorn \u00b7 OpenAPI 3.1", "summary": "Stateless REST API with security headers middleware, Bearer JWT/RBAC dependencies, upstream error mapping, and routers for projects, templates/spin-off, observability, ontology, evals, and synthesis.", "evidence": [{"path": "backend/src/archsynth/main.py", "role": "Thin FastAPI app factory & health probes"}, {"path": "backend/src/archsynth/api/middleware.py", "role": "CORS & HTTP security headers"}, {"path": "backend/src/archsynth/api/exceptions.py", "role": "Domain, SSRF, path & upstream HTTP error handlers"}, {"path": "backend/src/archsynth/api/v1/templates.py", "role": "Template CRUD & /spin-off endpoints"}, {"path": "backend/src/archsynth/api/v1/observability.py", "role": "Langfuse dashboard & trace endpoints"}]}, {"id": "typer-cli", "label": "Modular archsynth CLI", "kind": "cli", "boundary": "access", "technology": "Typer \u00b7 Python 3.9\u20133.13", "summary": "Modular CLI with 10 command groups (auth, plugins, project, template, observability, source, chat, ontology, eval, admin) supporting offline local mode and remote REST mode.", "evidence": [{"path": "backend/src/archsynth/cli/app.py", "role": "Root CLI composing command routers"}, {"path": "backend/src/archsynth/cli/commands/templates.py", "role": "CLI template list/create/spin-off commands"}, {"path": "backend/src/archsynth/cli/commands/observability.py", "role": "CLI Langfuse dashboard & trace commands"}]}, {"id": "workflow-services", "label": "Workflow & Template Services (Project \u00b7 Template \u00b7 Source \u00b7 Synthesis)", "kind": "service", "boundary": "services", "technology": "Python \u00b7 Pydantic v2 \u00b7 LangGraph/LangChain", "summary": "Single-responsibility workflow orchestration services covering project lifecycle, reusable LangGraph/LangChain templates & spin-off, source ingestion, uploads, chat, and template-driven synthesis.", "evidence": [{"path": "backend/src/archsynth/services/project_service.py", "role": "Project CRUD & RBAC ownership"}, {"path": "backend/src/archsynth/services/template_service.py", "role": "Built-in & custom templates + spin_off_project"}, {"path": "backend/src/archsynth/services/source_service.py", "role": "Pluggable source attachment & collection"}, {"path": "backend/src/archsynth/services/synthesis_service.py", "role": "Template-driven synthesis + Langfuse span emission"}]}, {"id": "platform-services", "label": "Platform Services (Auth \u00b7 Secret \u00b7 Audit \u00b7 Telemetry \u00b7 PluginCatalog)", "kind": "service", "boundary": "services", "technology": "Scrypt \u00b7 JWT \u00b7 Fernet \u00b7 Langfuse", "summary": "Cross-cutting security, observability, and governance services managing authentication, encrypted secrets, audit trails, Langfuse dashboard aggregation, health probes, and plugin schema validation.", "evidence": [{"path": "backend/src/archsynth/container.py", "role": "Unified AppContainer DI wiring"}, {"path": "backend/src/archsynth/services/secret_service.py", "role": "Fernet/KMS-ready secret encryption & masking"}, {"path": "backend/src/archsynth/services/telemetry_service.py", "role": "Langfuse trace dispatch & dashboard KPI aggregation"}, {"path": "backend/src/archsynth/services/audit_service.py", "role": "Redacted security audit trail"}, {"path": "backend/src/archsynth/services/plugin_service.py", "role": "Plugin catalog & config validation"}]}, {"id": "dry-utils", "label": "Centralized Security & DRY Utils", "kind": "library", "boundary": "services", "technology": "cryptography \u00b7 httpx \u00b7 defusedxml \u00b7 structlog", "summary": "Shared zero-duplication utilities enforcing Scrypt/JWT/Fernet crypto, SSRF-guarded HTTP & Git URL parsing, path-traversal confinement, canonical JSON/YAML schema validation, and stderr JSON logging.", "evidence": [{"path": "backend/src/archsynth/utils/crypto.py", "role": "Scrypt, JWT, Fernet cipher & secret redaction"}, {"path": "backend/src/archsynth/utils/http.py", "role": "SafeHttpClient, SSRF guard & parse_git_repo_url"}, {"path": "backend/src/archsynth/utils/files.py", "role": "Allowed-root path confinement & upload allowlists"}]}, {"id": "source-connectors", "label": "7 Source Connectors & Static Analyzers", "kind": "connectors", "boundary": "plugins", "technology": "AST \u00b7 python-docx \u00b7 defusedxml \u00b7 REST APIs", "summary": "Ingests Conversational UI, Local Folders, GitHub (with URL normalization & default-branch auto-detect), GitLab, Confluence, Word/Markdown, and SVG/PNG/Mermaid diagrams.", "evidence": [{"path": "backend/src/archsynth/plugins/sources/github.py", "role": "GitHub REST connector with URL normalization"}, {"path": "backend/src/archsynth/plugins/sources/gitlab.py", "role": "GitLab REST connector"}, {"path": "backend/src/archsynth/plugins/sources/confluence.py", "role": "Confluence wiki connector"}, {"path": "backend/src/archsynth/plugins/sources/diagram.py", "role": "defusedxml SVG & multimodal diagram connector"}, {"path": "backend/src/archsynth/plugins/analyzers/static_code.py", "role": "Python AST, package.json, Docker Compose, SQL DDL analyzer"}]}, {"id": "plugin-registry", "label": "Plugin Registry + LangGraph / LangChain Engines", "kind": "registry", "boundary": "plugins", "technology": "ABCs \u00b7 entry_points \u00b7 LangGraph \u00b7 LangChain", "summary": "Discovers 26 built-in plugins across 8 categories including LangGraph StateGraph and LangChain runnable chain workflow orchestrators.", "evidence": [{"path": "backend/src/archsynth/plugins/registry.py", "role": "8-category PluginRegistry & entry_points loader"}, {"path": "backend/src/archsynth/plugins/workflows/langgraph_engine.py", "role": "LangGraph StateGraph template executor"}, {"path": "backend/src/archsynth/plugins/workflows/langchain_engine.py", "role": "LangChain sequential prompt chain executor"}]}, {"id": "llm-providers", "label": "5 Configurable LLM Providers", "kind": "ai", "boundary": "plugins", "technology": "Mock \u00b7 OpenAI \u00b7 Anthropic \u00b7 Gemini \u00b7 Ollama", "summary": "Provider-agnostic multimodal completion plugins with per-project & per-template configurable model, encrypted API key, base URL, and temperature.", "evidence": [{"path": "backend/src/archsynth/plugins/llm/mock.py", "role": "Offline deterministic provider"}, {"path": "backend/src/archsynth/plugins/llm/openai.py", "role": "OpenAI Chat & Vision adapter"}, {"path": "backend/src/archsynth/plugins/llm/anthropic.py", "role": "Anthropic Claude adapter"}, {"path": "backend/src/archsynth/plugins/llm/gemini.py", "role": "Google Gemini adapter"}, {"path": "backend/src/archsynth/plugins/llm/ollama.py", "role": "Local Ollama adapter"}]}, {"id": "ontology-engine", "label": "Semantic Ontology + NVIDIA Auto Ontology", "kind": "ontology", "boundary": "ontology_eval", "technology": "Native Semantic Graph \u00b7 NVIDIA/auto-ontology", "summary": "5-stage Discover -> Ground -> Validate -> Expose -> Learn ontology engine with pluggable NVIDIA Auto Ontology grounding.", "evidence": [{"path": "backend/src/archsynth/domain/ontology.py", "role": "Canonical ArchitectureOntology graph"}, {"path": "backend/src/archsynth/plugins/ontology/nvidia_auto_ontology.py", "role": "NVIDIA Auto Ontology adapter"}]}, {"id": "eval-engine", "label": "NVIDIA auto-ontology-eval Suite", "kind": "evaluation", "boundary": "ontology_eval", "technology": "Dual-Arm \u00b7 Retrieval \u00b7 Standalone Judge", "summary": "Comparative dual-arm benchmarks, retrieval metrics (P@K, R@K, MRR), and standalone CSV/JSON judge pushing scores into Langfuse traces.", "evidence": [{"path": "backend/src/archsynth/plugins/eval/nvidia_auto_ontology_eval.py", "role": "NVIDIA auto-ontology-eval adapter"}, {"path": "backend/src/archsynth/services/eval_service.py", "role": "Eval orchestration & score emission"}]}, {"id": "langfuse-monitor", "label": "Langfuse Monitoring Sink", "kind": "observability", "boundary": "ontology_eval", "technology": "Langfuse Ingestion API \u00b7 Self-Hosted Docker", "summary": "Streams trace-create, span-create, generation-create, and score-create batches to Langfuse Cloud or docker-compose.langfuse.yml while persisting traces locally.", "evidence": [{"path": "backend/src/archsynth/plugins/telemetry/langfuse_plugin.py", "role": "Langfuse /api/public/ingestion Basic Auth adapter"}, {"path": "backend/src/archsynth/plugins/telemetry/local_plugin.py", "role": "Air-gapped local telemetry sink"}, {"path": "docker-compose.langfuse.yml", "role": "Self-hosted Langfuse Compose overlay"}]}, {"id": "sql-storage", "label": "8 Domain SQL Repositories (SQLite / PostgreSQL + pgvector)", "kind": "database", "boundary": "persistence_outputs", "technology": "SQLAlchemy 2.0 \u00b7 SQLite \u00b7 PostgreSQL \u00b7 pgvector", "summary": "Domain repositories for users, projects, sources, chat, ontology snapshots, runs, templates, and telemetry traces.", "evidence": [{"path": "backend/src/archsynth/storage/sql_repository.py", "role": "Repository facade"}, {"path": "backend/src/archsynth/storage/repositories/templates.py", "role": "TemplateSqlRepository"}, {"path": "backend/src/archsynth/storage/repositories/telemetry.py", "role": "TelemetrySqlRepository"}]}, {"id": "output-renderers", "label": "C4 \u00b7 Structurizr \u00b7 FINOS CALM \u00b7 JSON-LD Renderers", "kind": "outputs", "boundary": "persistence_outputs", "technology": "JSON Schema Draft 2020-12 \u00b7 JSON \u00b7 YAML", "summary": "Projects canonical ontology into schema-validated C4, Structurizr, FINOS CALM 1.0, or Ontology JSON-LD serialized to JSON or YAML.", "evidence": [{"path": "backend/src/archsynth/plugins/outputs/calm.py", "role": "FINOS CALM 1.0 renderer + JSON Schema validation"}, {"path": "backend/src/archsynth/plugins/outputs/c4.py", "role": "C4 Model renderer"}, {"path": "backend/src/archsynth/plugins/outputs/structurizr.py", "role": "Structurizr Workspace renderer"}]}], "edges": [{"id": "e1", "from": "react-ui", "to": "fastapi-gateway", "label": "Schema-driven REST calls & dashboard queries", "protocol": "HTTPS / JSON", "control": "Bearer JWT + CORS"}, {"id": "e2", "from": "typer-cli", "to": "fastapi-gateway", "label": "Remote CLI calls (--api-url)", "protocol": "HTTPS / JSON", "control": "Bearer JWT"}, {"id": "e3", "from": "typer-cli", "to": "workflow-services", "label": "Offline local mode invocation", "protocol": "In-Process Python", "control": "RBAC + Safe Paths"}, {"id": "e4", "from": "fastapi-gateway", "to": "platform-services", "label": "JWT, plugins, audit & Langfuse dashboard", "protocol": "FastAPI DI", "control": "JWT + RBAC"}, {"id": "e5", "from": "fastapi-gateway", "to": "workflow-services", "label": "Project, template spin-off & synthesis routes", "protocol": "FastAPI DI", "control": "RBAC Guards"}, {"id": "e6", "from": "workflow-services", "to": "platform-services", "label": "Secrets, validation, audit & trace emission", "protocol": "Service API", "control": "Fernet + Redacted Audit"}, {"id": "e7", "from": "platform-services", "to": "dry-utils", "label": "Crypto, SSRF HTTP & path confinement", "protocol": "Python API", "control": "SSRF & Path Guards"}, {"id": "e8", "from": "platform-services", "to": "plugin-registry", "label": "Resolve 26 plugins & LangGraph/LangChain engines", "protocol": "Registry Lookup", "control": "Pydantic Schemas"}, {"id": "e9", "from": "workflow-services", "to": "source-connectors", "label": "Ingest code, wikis, docs, diagrams, chat", "protocol": "SourcePlugin ABC", "control": "Path & SSRF Allowlists"}, {"id": "e10", "from": "source-connectors", "to": "ontology-engine", "label": "Normalized IngestedArtifacts", "protocol": "Domain DTO", "control": "XXE-Safe Parsing"}, {"id": "e11", "from": "llm-providers", "to": "ontology-engine", "label": "Configurable multimodal & semantic enrichment", "protocol": "LLMProviderPlugin", "control": "Encrypted API Keys"}, {"id": "e12", "from": "ontology-engine", "to": "eval-engine", "label": "Grounded ontology vs. raw baseline", "protocol": "OntologyEvalPlugin", "control": "Deterministic + Judge"}, {"id": "e13", "from": "eval-engine", "to": "langfuse-monitor", "label": "Attach eval scores & generation telemetry", "protocol": "Langfuse Ingestion", "control": "Basic Auth + SSRF Guard"}, {"id": "e14", "from": "workflow-services", "to": "sql-storage", "label": "Persist encrypted projects, templates & traces", "protocol": "Domain Repositories", "control": "Fernet At-Rest Encryption"}, {"id": "e15", "from": "ontology-engine", "to": "output-renderers", "label": "Project ontology to C4/Structurizr/CALM", "protocol": "OutputFormatterPlugin", "control": "JSON Schema Validation"}], "adrs": [{"id": "ADR-001", "title": "Canonical Semantic Architecture Ontology as Intermediate Representation", "status": "Accepted", "decision": "All input connectors normalize into a typed ArchitectureOntology (Discover -> Ground -> Validate -> Expose -> Learn) rather than translating source-to-target directly.", "rationale": "Reduces M x N connector-to-output complexity to M + N, preserves source provenance and human certification, and enables direct integration with NVIDIA Auto Ontology and Auto Ontology Eval."}, {"id": "ADR-002", "title": "Dynamic Plugin Registry with JSON Schema Export for Schema-Driven UI", "status": "Accepted", "decision": "Every plugin inherits BasePlugin and exports a Pydantic v2 JSON Schema consumed by React's PluginConfigForm and the CLI.", "rationale": "Guarantees zero duplicated UI/CLI forms for Sources, LLM providers, Ontology engines, and Langfuse monitoring."}, {"id": "ADR-003", "title": "Shift-Left Security-by-Design via Centralized DRY Utilities", "status": "Accepted", "decision": "All cryptographic, HTTP, file I/O, and serialization logic flows through archsynth.utils.* enforced by Semgrep, Bandit, and Ruff S-rules.", "rationale": "Applies Scrypt password hashing, Fernet encryption, SSRF IP filtering, path confinement, and defusedxml XXE defense universally."}, {"id": "ADR-004", "title": "Docs-as-Code with Versioned Archify JSON IR and Code-Evidence Verification", "status": "Accepted", "decision": "System architecture is authored as versioned JSON snapshots under .archify/snapshots/ and compiled deterministically into README.md and interactive readme.html.", "rationale": "Eliminates documentation drift by validating every referenced file path in CI and enabling before/delta/after diffs in PRs."}, {"id": "ADR-005", "title": "Single-Responsibility Modular Backend Services, Domain Repositories & CLI Routers", "status": "Accepted", "decision": "Decompose backend orchestration into dedicated services, 8 domain SQLAlchemy repositories, isolated API middleware/exception modules, and 10 CLI command modules.", "rationale": "Enforces clear bounded contexts and simplifies dependency swapping."}, {"id": "ADR-006", "title": "LangGraph/LangChain Project Templates & Langfuse Observability", "status": "Accepted", "decision": "Introduce pluggable LangGraph/LangChain workflow templates supporting one-click project spin-off and Langfuse-compatible trace/generation/score telemetry with a built-in dashboard.", "rationale": "Standardizes repeatable enterprise architecture blueprints while giving full visibility into LLM latency, token usage, and ontology evaluation scores."}]};
+    let zoom = 1;
+    let selectedNodeId = null;
+    let showAllLabels = false;
+
+    function wrapText(text, maxChars) {
+      const words = text.split(/\s+/);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        if ((current + " " + word).trim().length <= maxChars) {
+          current = (current + " " + word).trim();
+        } else {
+          if (current) lines.push(current);
+          current = word;
+        }
+      }
+      if (current) lines.push(current);
+      return lines.slice(0, 2);
+    }
+
+    function buildRoundedOrthogonalPath(pts, radius = 10) {
+      if (pts.length < 2) return "";
+      let d = `M ${pts[0][0]} ${pts[0][1]}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i - 1];
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[i + 1];
+        const dx1 = x1 - x0, dy1 = y1 - y0;
+        const dx2 = x2 - x1, dy2 = y2 - y1;
+        const len1 = Math.hypot(dx1, dy1) || 1;
+        const len2 = Math.hypot(dx2, dy2) || 1;
+        const r = Math.min(radius, len1 / 2, len2 / 2);
+        const ax = x1 - (dx1 / len1) * r;
+        const ay = y1 - (dy1 / len1) * r;
+        const bx = x1 + (dx2 / len2) * r;
+        const by = y1 + (dy2 / len2) * r;
+        d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${x1.toFixed(1)} ${y1.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+      }
+      const last = pts[pts.length - 1];
+      d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+      return d;
+    }
+
+    function renderDiagram(filterText = "") {
+      const svg = document.getElementById("archSvg");
+      const ns = "http://www.w3.org/2000/svg";
+      svg.innerHTML = "";
+
+      const boundaries = [...ARCHIFY_IR.boundaries].sort((a, b) => a.layer - b.layer);
+      const layerIndexByBoundary = {};
+      boundaries.forEach((b, idx) => { layerIndexByBoundary[b.id] = idx; });
+
+      const leftGutter = 58;
+      const rightGutter = 58;
+      const bandWidth = 824;
+      const canvasW = leftGutter + bandWidth + rightGutter;
+      const bandH = 128;
+      const bandGap = 46;
+      const topMargin = 20;
+      const totalH = topMargin + boundaries.length * bandH + (boundaries.length - 1) * bandGap + 28;
+
+      svg.setAttribute("viewBox", `0 0 ${canvasW} ${totalH}`);
+      svg.setAttribute("width", String(Math.round(canvasW * zoom)));
+      svg.setAttribute("height", String(Math.round(totalH * zoom)));
+
+      // Arrow markers (default muted + active accent)
+      const defs = document.createElementNS(ns, "defs");
+      [["arrow-muted", "#64748b"], ["arrow-active", "#38bdf8"]].forEach(([id, color]) => {
+        const marker = document.createElementNS(ns, "marker");
+        marker.setAttribute("id", id);
+        marker.setAttribute("viewBox", "0 0 10 10");
+        marker.setAttribute("refX", "8.5");
+        marker.setAttribute("refY", "5");
+        marker.setAttribute("markerWidth", "6.5");
+        marker.setAttribute("markerHeight", "6.5");
+        marker.setAttribute("orient", "auto");
+        const p = document.createElementNS(ns, "path");
+        p.setAttribute("d", "M 0 1.2 L 9 5 L 0 8.8 z");
+        p.setAttribute("fill", color);
+        marker.appendChild(p);
+        defs.appendChild(marker);
+      });
+      svg.appendChild(defs);
+
+      // Strict z-order SVG groups so edges NEVER paint over node cards or text
+      const boundaryGroup = document.createElementNS(ns, "g");
+      const edgeGroup = document.createElementNS(ns, "g");
+      const activeEdgeGroup = document.createElementNS(ns, "g");
+      const nodeGroup = document.createElementNS(ns, "g");
+      const labelGroup = document.createElementNS(ns, "g");
+      svg.append(boundaryGroup, edgeGroup, activeEdgeGroup, nodeGroup, labelGroup);
+
+      // 1. Compute deterministic node geometry
+      const pos = {};
+      boundaries.forEach((b, idx) => {
+        const y = topMargin + idx * (bandH + bandGap);
+        const rect = document.createElementNS(ns, "rect");
+        rect.setAttribute("x", String(leftGutter));
+        rect.setAttribute("y", String(y));
+        rect.setAttribute("width", String(bandWidth));
+        rect.setAttribute("height", String(bandH));
+        rect.setAttribute("rx", "12");
+        rect.setAttribute("fill", "rgba(100,116,139,0.08)");
+        rect.setAttribute("stroke", b.color);
+        rect.setAttribute("stroke-opacity", "0.55");
+        rect.setAttribute("stroke-dasharray", "6,4");
+        boundaryGroup.appendChild(rect);
+
+        const title = document.createElementNS(ns, "text");
+        title.setAttribute("x", String(leftGutter + 14));
+        title.setAttribute("y", String(y + 20));
+        title.setAttribute("fill", b.color);
+        title.setAttribute("font-size", "11.5");
+        title.setAttribute("font-weight", "700");
+        title.textContent = b.label;
+        boundaryGroup.appendChild(title);
+
+        const layerNodes = ARCHIFY_IR.nodes.filter((n) => n.boundary === b.id);
+        const nodeGap = 38;
+        const innerPad = 18;
+        const boxW = Math.floor((bandWidth - innerPad * 2 - nodeGap * (layerNodes.length - 1)) / Math.max(layerNodes.length, 1));
+        const boxH = 84;
+        const ny = y + 32;
+
+        layerNodes.forEach((node, nIdx) => {
+          const nx = leftGutter + innerPad + nIdx * (boxW + nodeGap);
+          pos[node.id] = {
+            x: nx,
+            y: ny,
+            w: boxW,
+            h: boxH,
+            cx: nx + boxW / 2,
+            cy: ny + boxH / 2,
+            left: nx,
+            right: nx + boxW,
+            top: ny,
+            bottom: ny + boxH,
+            layer: idx,
+            col: nIdx,
+            bandTop: y,
+            bandBottom: y + bandH,
+            color: b.color,
+          };
+        });
+      });
+
+      // 2. Distribute exit/entry ports along node edges sorted by opposite X to minimize crossings
+      const outPorts = {};
+      const inPorts = {};
+      ARCHIFY_IR.edges.forEach((e) => {
+        const a = pos[e.from], b = pos[e.to];
+        if (!a || !b || a.layer === b.layer) return;
+        (outPorts[e.from] = outPorts[e.from] || []).push(e);
+        (inPorts[e.to] = inPorts[e.to] || []).push(e);
+      });
+      Object.values(outPorts).forEach((list) => list.sort((e1, e2) => pos[e1.to].cx - pos[e2.to].cx));
+      Object.values(inPorts).forEach((list) => list.sort((e1, e2) => pos[e1.from].cx - pos[e2.from].cx));
+
+      function portX(nodeId, edge, map) {
+        const list = map[nodeId] || [edge];
+        const idx = Math.max(0, list.indexOf(edge));
+        const p = pos[nodeId];
+        const usable = p.w * 0.64;
+        const start = p.cx - usable / 2;
+        return list.length === 1 ? p.cx : start + (usable * idx) / (list.length - 1);
+      }
+
+      // Determine active neighborhood when a node is selected
+      const activeEdgeIds = new Set();
+      const activeNodeIds = new Set();
+      if (selectedNodeId) {
+        activeNodeIds.add(selectedNodeId);
+        ARCHIFY_IR.edges.forEach((e) => {
+          if (e.from === selectedNodeId || e.to === selectedNodeId) {
+            activeEdgeIds.add(e.id);
+            activeNodeIds.add(e.from);
+            activeNodeIds.add(e.to);
+          }
+        });
+      }
+
+      // 3. Route every edge cleanly (horizontal, adjacent-layer Bezier, or gutter bus for skip-layer)
+      let leftBusSlot = 0;
+      let rightBusSlot = 0;
+      const laneCounts = {};
+
+      ARCHIFY_IR.edges.forEach((edge) => {
+        const a = pos[edge.from];
+        const b = pos[edge.to];
+        if (!a || !b) return;
+
+        const isActive = activeEdgeIds.has(edge.id);
+        const isDimmed = Boolean(selectedNodeId) && !isActive;
+
+        let pathD = "";
+        let labelX = 0;
+        let labelY = 0;
+
+        if (a.layer === b.layer) {
+          // Same-layer horizontal connection
+          const goingRight = a.cx < b.cx;
+          if (Math.abs(a.col - b.col) === 1) {
+            const x1 = goingRight ? a.right : a.left;
+            const x2 = goingRight ? b.left - 2 : b.right + 2;
+            const y = a.cy;
+            pathD = `M ${x1} ${y} L ${x2} ${y}`;
+            labelX = (x1 + x2) / 2;
+            labelY = y - 10;
+          } else {
+            // Skip sibling in same layer: arch cleanly in the gutter below the band
+            const x1 = a.cx, x2 = b.cx;
+            const archY = a.bandBottom + 14;
+            pathD = buildRoundedOrthogonalPath([[x1, a.bottom], [x1, archY], [x2, archY], [x2, b.bottom + 2]], 8);
+            labelX = (x1 + x2) / 2;
+            labelY = archY - 4;
+          }
+        } else if (Math.abs(b.layer - a.layer) === 1) {
+          // Adjacent layers: clean orthogonal stepped path inside the 46px inter-layer channel
+          const goingDown = b.layer > a.layer;
+          const x1 = portX(edge.from, edge, outPorts);
+          const x2 = portX(edge.to, edge, inPorts);
+          const y1 = goingDown ? a.bottom : a.top;
+          const y2 = goingDown ? b.top - 2 : b.bottom + 2;
+          const channelKey = `${Math.min(a.layer, b.layer)}-${Math.max(a.layer, b.layer)}`;
+          const laneIdx = (laneCounts[channelKey] = (laneCounts[channelKey] || 0) + 1) - 1;
+          const channelTop = goingDown ? a.bandBottom : b.bandBottom;
+          const midY = channelTop + 11 + (laneIdx % 4) * 8;
+
+          if (Math.abs(x1 - x2) < 6) {
+            pathD = `M ${x1} ${y1} L ${x2} ${y2}`;
+            labelX = x1;
+            labelY = (y1 + y2) / 2;
+          } else {
+            pathD = buildRoundedOrthogonalPath([[x1, y1], [x1, midY], [x2, midY], [x2, y2]], 9);
+            labelX = (x1 + x2) / 2;
+            labelY = midY;
+          }
+        } else {
+          // Multi-layer skip edge: route through dedicated left or right vertical bus gutter (never cuts across middle cards!)
+          const useLeft = (a.cx + b.cx) / 2 < canvasW / 2;
+          const slot = useLeft ? leftBusSlot++ : rightBusSlot++;
+          const busX = useLeft ? leftGutter - 16 - slot * 14 : leftGutter + bandWidth + 16 + slot * 14;
+          const x1 = portX(edge.from, edge, outPorts);
+          const x2 = portX(edge.to, edge, inPorts);
+          const exitY = a.bandBottom + 10 + (slot % 3) * 8;
+          const enterY = b.bandTop - 10 - (slot % 3) * 8;
+          pathD = buildRoundedOrthogonalPath([
+            [x1, a.bottom],
+            [x1, exitY],
+            [busX, exitY],
+            [busX, enterY],
+            [x2, enterY],
+            [x2, b.top - 2],
+          ], 10);
+          labelX = busX + (useLeft ? 54 : -54);
+          labelY = (exitY + enterY) / 2;
+        }
+
+        const pathEl = document.createElementNS(ns, "path");
+        pathEl.setAttribute("d", pathD);
+        pathEl.setAttribute(
+          "class",
+          "edge-path" + (isActive ? " active" : isDimmed ? " dimmed-edge" : "")
+        );
+        pathEl.setAttribute("marker-end", isActive ? "url(#arrow-active)" : "url(#arrow-muted)");
+        (isActive ? activeEdgeGroup : edgeGroup).appendChild(pathEl);
+
+        if (isActive || showAllLabels) {
+          const pillG = document.createElementNS(ns, "g");
+          pillG.setAttribute("class", "edge-pill");
+          const txt = edge.protocol;
+          const pillW = Math.max(54, txt.length * 6.2 + 12);
+          const pillH = 17;
+          const pr = document.createElementNS(ns, "rect");
+          pr.setAttribute("x", String(labelX - pillW / 2));
+          pr.setAttribute("y", String(labelY - pillH / 2));
+          pr.setAttribute("width", String(pillW));
+          pr.setAttribute("height", String(pillH));
+          pr.setAttribute("rx", "8");
+          const pt = document.createElementNS(ns, "text");
+          pt.setAttribute("x", String(labelX));
+          pt.setAttribute("y", String(labelY + 3.2));
+          pt.setAttribute("text-anchor", "middle");
+          pt.textContent = txt;
+          pillG.append(pr, pt);
+          labelGroup.appendChild(pillG);
+        }
+      });
+
+      // 4. Render crisp node cards above inactive edges
+      const q = filterText.trim().toLowerCase();
+      ARCHIFY_IR.nodes.forEach((node) => {
+        const p = pos[node.id];
+        if (!p) return;
+        const haystack = `${node.label} ${node.technology} ${node.summary} ${node.evidence.map((e) => e.path).join(" ")}`.toLowerCase();
+        const searchMatched = !q || haystack.includes(q);
+        const focusMatched = !selectedNodeId || activeNodeIds.has(node.id);
+        const dimmed = !searchMatched || (!q && !focusMatched);
+
+        const g = document.createElementNS(ns, "g");
+        let cls = "node-box";
+        if (selectedNodeId === node.id) cls += " selected";
+        if (dimmed) cls += " dimmed";
+        g.setAttribute("class", cls);
+        g.addEventListener("click", () => {
+          selectedNodeId = node.id;
+          showEvidence(node);
+          renderDiagram(document.getElementById("nodeSearch").value);
+        });
+
+        const nr = document.createElementNS(ns, "rect");
+        nr.setAttribute("class", "card-bg");
+        nr.setAttribute("x", String(p.x));
+        nr.setAttribute("y", String(p.y));
+        nr.setAttribute("width", String(p.w));
+        nr.setAttribute("height", String(p.h));
+        nr.setAttribute("rx", "9");
+        nr.setAttribute("stroke", p.color);
+        nr.setAttribute("stroke-width", "1.6");
+        g.appendChild(nr);
+
+        // Left accent stripe
+        const stripe = document.createElementNS(ns, "rect");
+        stripe.setAttribute("x", String(p.x));
+        stripe.setAttribute("y", String(p.y));
+        stripe.setAttribute("width", "4.5");
+        stripe.setAttribute("height", String(p.h));
+        stripe.setAttribute("rx", "2");
+        stripe.setAttribute("fill", p.color);
+        g.appendChild(stripe);
+
+        const maxTitleChars = Math.max(18, Math.floor((p.w - 22) / 6.8));
+        const titleLines = wrapText(node.label, maxTitleChars);
+        titleLines.forEach((line, i) => {
+          const t = document.createElementNS(ns, "text");
+          t.setAttribute("class", "node-title");
+          t.setAttribute("x", String(p.x + 12));
+          t.setAttribute("y", String(p.y + 22 + i * 15));
+          t.textContent = line;
+          g.appendChild(t);
+        });
+
+        const maxTechChars = Math.max(20, Math.floor((p.w - 22) / 5.7));
+        const techText = node.technology.length > maxTechChars ? node.technology.slice(0, maxTechChars - 1) + "…" : node.technology;
+        const tTech = document.createElementNS(ns, "text");
+        tTech.setAttribute("class", "node-tech");
+        tTech.setAttribute("x", String(p.x + 12));
+        tTech.setAttribute("y", String(p.y + (titleLines.length > 1 ? 54 : 44)));
+        tTech.textContent = techText;
+        g.appendChild(tTech);
+
+        const tEv = document.createElementNS(ns, "text");
+        tEv.setAttribute("x", String(p.x + 12));
+        tEv.setAttribute("y", String(p.y + p.h - 10));
+        tEv.setAttribute("fill", p.color);
+        tEv.setAttribute("font-size", "9.5");
+        tEv.setAttribute("font-weight", "600");
+        tEv.textContent = `${node.evidence.length} verified file(s) · ${node.kind}`;
+        g.appendChild(tEv);
+
+        nodeGroup.appendChild(g);
+      });
+    }
+
+    function showEvidence(node) {
+      const drawer = document.getElementById("evidenceDrawer");
+      const relEdges = ARCHIFY_IR.edges.filter((e) => e.from === node.id || e.to === node.id);
+      drawer.innerHTML = "";
+
+      const h = document.createElement("h4");
+      h.textContent = node.label;
+      drawer.appendChild(h);
+
+      const tech = document.createElement("p");
+      tech.className = "muted";
+      tech.textContent = `${node.technology} · boundary: ${node.boundary}`;
+      drawer.appendChild(tech);
+
+      const sum = document.createElement("p");
+      sum.textContent = node.summary;
+      drawer.appendChild(sum);
+
+      const evHeading = document.createElement("strong");
+      evHeading.textContent = "Verified Code Evidence:";
+      drawer.appendChild(evHeading);
+
+      node.evidence.forEach((ev) => {
+        const div = document.createElement("div");
+        div.className = "evidence-item";
+        const code = document.createElement("code");
+        code.textContent = ev.path;
+        const br = document.createElement("br");
+        const role = document.createElement("span");
+        role.className = "muted";
+        role.textContent = ev.role;
+        div.append(code, br, role);
+        drawer.appendChild(div);
+      });
+
+      if (relEdges.length > 0) {
+        const eHeading = document.createElement("p");
+        eHeading.innerHTML = "<strong>Connected Interfaces &amp; Security Controls:</strong>";
+        drawer.appendChild(eHeading);
+        relEdges.forEach((edge) => {
+          const div = document.createElement("div");
+          div.className = "evidence-item";
+          const dir = edge.from === node.id ? "OUT →" : "← IN";
+          const peer = edge.from === node.id ? edge.to : edge.from;
+          div.textContent = `${dir} ${peer} [${edge.protocol}] · ${edge.control || "n/a"}`;
+          drawer.appendChild(div);
+        });
+      }
+    }
+
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      const root = document.documentElement;
+      root.setAttribute("data-theme", root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+    document.getElementById("nodeSearch").addEventListener("input", (e) => renderDiagram(e.target.value));
+    document.getElementById("zoomIn").addEventListener("click", () => { zoom = Math.min(1.8, zoom + 0.15); renderDiagram(document.getElementById("nodeSearch").value); });
+    document.getElementById("zoomOut").addEventListener("click", () => { zoom = Math.max(0.6, zoom - 0.15); renderDiagram(document.getElementById("nodeSearch").value); });
+    document.getElementById("zoomReset").addEventListener("click", () => { zoom = 1; renderDiagram(document.getElementById("nodeSearch").value); });
+    document.getElementById("toggleLabels").addEventListener("click", (e) => {
+      showAllLabels = !showAllLabels;
+      e.target.textContent = showAllLabels ? "Hide Unfocused Labels" : "Show All Edge Labels";
+      renderDiagram(document.getElementById("nodeSearch").value);
+    });
+    document.getElementById("clearSelection").addEventListener("click", () => {
+      selectedNodeId = null;
+      renderDiagram(document.getElementById("nodeSearch").value);
+    });
+    document.getElementById("pluginFilter").addEventListener("input", (e) => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll("#pluginTable tbody tr").forEach((tr) => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
+    });
+
+    renderDiagram();
+    if (ARCHIFY_IR.nodes.length > 0) showEvidence(ARCHIFY_IR.nodes[0]);
+  </script>
+</body>
+</html>

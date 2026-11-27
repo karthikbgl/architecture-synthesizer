@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0.0",
+  "tool": "archify-compatible-docs-as-code",
+  "latest": "v0.3.0",
+  "versions": [
+    {
+      "version": "v0.1.0",
+      "date": "2026-11-26",
+      "snapshotPath": ".archify/snapshots/v0.1.0/architecture.json",
+      "summary": "Initial release: 22 plug-and-play plugins, 5-stage Semantic Architecture Ontology, NVIDIA auto-ontology & auto-ontology-eval modules, C4/Structurizr/CALM/JSON-LD outputs, JWT+RBAC FastAPI API, full Typer CLI, schema-driven React UI, and shift-left security gates (>=90% coverage).",
+      "nodeCount": 12,
+      "edgeCount": 12,
+      "adrCount": 4,
+      "sha256": "43f46bb9be57f1e007898ef41450206716455290d984c04b698967c225a2b202"
+    },
+    {
+      "version": "v0.2.0",
+      "date": "2026-11-26",
+      "snapshotPath": ".archify/snapshots/v0.2.0/architecture.json",
+      "summary": "Modular backend refactoring: decomposed into 12 dedicated single-responsibility services (added SecretService, PluginCatalogService, AuditService, HealthService, SourceService, UploadService, ConversationService), 6 domain SQLAlchemy repositories, isolated API middleware/exception modules, and 8 CLI command modules.",
+      "nodeCount": 13,
+      "edgeCount": 14,
+      "adrCount": 5,
+      "sha256": "b4fd34301e2450f2f0c5eb95e58c60a0134463bae0d5ed8da70e3420ff994399"
+    },
+    {
+      "version": "v0.3.0",
+      "date": "2026-11-26",
+      "snapshotPath": ".archify/snapshots/v0.3.0/architecture.json",
+      "summary": "Added Langfuse LLM observability (Ingestion API sink, docker-compose.langfuse.yml, built-in React Langfuse Dashboard), LangGraph/LangChain reusable Project Templates with one-click project spin-off, and full schema-driven LLM/Ontology/Telemetry configuration UI.",
+      "nodeCount": 14,
+      "edgeCount": 15,
+      "adrCount": 6,
+      "sha256": "3e40d72cccdd6c798a4dad94ca68f18f804be8ef8535f43fb33bb8c74b3da9f3"
+    }
+  ]
+}

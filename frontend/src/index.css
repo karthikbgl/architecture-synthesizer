@@ -1,0 +1,542 @@
+/* Minimal semantic extensions layered cleanly over @picocss/pico (Blue theme, Light & Dark) */
+
+:root {
+  --pico-font-size: 94%;
+  --pico-border-radius: 0.5rem;
+}
+
+.app-header {
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  margin-bottom: 1.5rem;
+}
+
+.app-header nav {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.brand {
+  color: var(--pico-primary);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.auth-container {
+  max-width: 460px;
+  margin: 4rem auto;
+}
+
+.row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.row-gap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.muted {
+  color: var(--pico-muted-color);
+  font-size: 0.875rem;
+  margin-bottom: 0.4rem;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--pico-muted-border-color);
+  background: var(--pico-card-sectioning-background-color);
+  color: var(--pico-color);
+}
+
+.pill-primary {
+  border-color: var(--pico-primary);
+  color: var(--pico-primary);
+}
+
+.pill-ok {
+  border-color: var(--pico-ins-color);
+  color: var(--pico-ins-color);
+}
+
+.pill-err {
+  border-color: var(--pico-del-color);
+  color: var(--pico-del-color);
+}
+
+.notice {
+  padding: 0.65rem 1rem;
+  border-left: 4px solid var(--pico-primary);
+  background: var(--pico-card-sectioning-background-color);
+  border-radius: var(--pico-border-radius);
+  margin-bottom: 1rem;
+}
+
+.error-banner {
+  padding: 0.65rem 1rem;
+  border-left: 4px solid var(--pico-del-color);
+  background: var(--pico-card-sectioning-background-color);
+  color: var(--pico-del-color);
+  border-radius: var(--pico-border-radius);
+  margin-bottom: 1rem;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.metric-tile {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-sectioning-background-color);
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-tile strong {
+  font-size: 1.35rem;
+  color: var(--pico-primary);
+}
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: 360px;
+  overflow-y: auto;
+  margin-bottom: 1rem;
+}
+
+.chat-bubble {
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-sectioning-background-color);
+  border: 1px solid var(--pico-muted-border-color);
+}
+
+.chat-user {
+  border-left: 4px solid var(--pico-primary);
+}
+
+.code-output {
+  max-height: 460px;
+  overflow: auto;
+  font-size: 0.82rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+}
+
+.list-row {
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.list-row:last-child {
+  border-bottom: none;
+}
+
+.btn-compact {
+  padding: 0.3rem 0.65rem;
+  font-size: 0.82rem;
+  width: auto;
+  margin-bottom: 0;
+}
+
+.theme-btn {
+  padding: 0.32rem 0.7rem;
+  font-size: 0.82rem;
+  margin-bottom: 0;
+}
+
+/* Visual Journey Builder (Pico-native Light & Dark aware) */
+.journey-shell {
+  padding: 1rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-sectioning-background-color);
+  margin-bottom: 1rem;
+}
+
+.journey-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--pico-border-radius);
+  border: 1px solid var(--pico-muted-border-color);
+  border-left: 4px solid var(--pico-primary);
+  background: var(--pico-card-background-color);
+  font-size: 0.84rem;
+  cursor: grab;
+}
+
+.journey-canvas {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  min-height: 124px;
+  padding: 0.9rem;
+  border: 1px dashed var(--pico-primary);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-background-color);
+  margin-bottom: 0.85rem;
+}
+
+.journey-node {
+  min-width: 175px;
+  padding: 0.65rem;
+  border-radius: var(--pico-border-radius);
+  border: 1px solid var(--pico-muted-border-color);
+  border-top: 4px solid var(--pico-primary);
+  background: var(--pico-card-background-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  cursor: grab;
+}
+
+.journey-node-selected {
+  outline: 2px solid var(--pico-primary);
+}
+
+.journey-arrow {
+  color: var(--pico-primary);
+  font-weight: 700;
+  user-select: none;
+}
+
+.provenance-panel {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-sectioning-background-color);
+  margin-bottom: 0.85rem;
+}
+
+.provenance-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.provenance-chip {
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--pico-border-radius);
+  border: 1px solid var(--pico-muted-border-color);
+  background: var(--pico-card-background-color);
+  font-size: 0.82rem;
+}
+
+.diagram-frame {
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  padding: 0.75rem;
+  background: var(--pico-card-background-color);
+}
+
+/* Left Top-to-Bottom Onboarding + Center Workspace + Right Docked Chat */
+.onboarding-split {
+  display: grid;
+  grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.onboarding-section {
+  padding-left: 0.85rem;
+  border-left: 3px solid var(--pico-primary);
+  margin-bottom: 1rem;
+}
+
+.step-kicker {
+  display: block;
+  font-weight: 700;
+  color: var(--pico-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 0.4rem;
+}
+
+.workspace-container {
+  max-width: 1520px;
+  margin: 0 auto;
+}
+
+.workspace-layout {
+  display: grid;
+  grid-template-columns: var(--left-pane-width, 235px) 8px minmax(0, 1fr) 8px var(--right-pane-width, 360px);
+  gap: 0.45rem;
+  align-items: start;
+}
+
+.workspace-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.pane-splitter {
+  width: 8px;
+  min-height: 70vh;
+  align-self: stretch;
+  cursor: col-resize;
+  border-radius: 4px;
+  background: transparent;
+  position: relative;
+  transition: background-color 0.15s ease;
+}
+
+.pane-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--pico-muted-border-color);
+}
+
+.pane-splitter:hover::after,
+.pane-splitter:focus-visible::after,
+.pane-splitter-active::after {
+  background: var(--pico-primary);
+}
+
+.onboarding-rail {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.onboarding-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.step-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 0;
+  width: 100%;
+  font-size: 0.86rem;
+}
+
+.step-nav-active {
+  border-left: 4px solid var(--pico-primary-focus, #015887);
+}
+
+.workspace-main {
+  min-width: 0;
+}
+
+.chat-dock {
+  position: sticky;
+  top: 1rem;
+}
+
+.chat-dock-log {
+  max-height: 480px;
+  min-height: 220px;
+}
+
+.guardrails-box {
+  padding: 0.5rem 0;
+}
+
+@media (max-width: 1120px) {
+  .workspace-layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .pane-splitter {
+    display: none;
+  }
+  .chat-dock {
+    grid-column: 1 / -1;
+    position: static;
+  }
+}
+
+@media (max-width: 820px) {
+  .onboarding-split,
+  .workspace-layout {
+    grid-template-columns: 1fr;
+  }
+  .onboarding-rail {
+    position: static;
+  }
+}
+
+/* Live Generation Progress Indicator */
+.generating-card {
+  border-left: 4px solid var(--pico-primary);
+  background: var(--pico-card-sectioning-background-color);
+}
+
+.generation-stages {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.4rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.86rem;
+}
+
+.generation-stages li {
+  list-style: none;
+}
+
+.stage-done {
+  color: var(--pico-ins-color);
+  font-weight: 600;
+}
+
+.stage-active {
+  color: var(--pico-primary);
+  font-weight: 700;
+}
+
+.stage-pending {
+  color: var(--pico-muted-color);
+}
+
+.diagram-toolbar-select {
+  width: auto;
+  margin-bottom: 0;
+  padding: 0.25rem 1.8rem 0.25rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.artifact-editor {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  margin-bottom: 0.65rem;
+}
+
+.artifact-targeted {
+  outline: 2px solid var(--pico-primary);
+}
+
+.orbis-viewport {
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: radial-gradient(
+    circle at 50% 25%,
+    var(--pico-card-sectioning-background-color),
+    var(--pico-background-color)
+  );
+  overflow: hidden;
+  user-select: none;
+}
+
+.orbis-expanded {
+  position: fixed;
+  inset: 1.25rem;
+  z-index: 1000;
+  overflow: auto;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+.app-summary-card {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-sectioning-background-color);
+}
+
+.mindwalk-viewport {
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: radial-gradient(circle at 50% 25%, #0f172a, #020617);
+  overflow: hidden;
+  user-select: none;
+}
+
+.mindwalk-replay-deck {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-sectioning-background-color);
+  margin-bottom: 0.6rem;
+}
+
+.mindwalk-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.mindwalk-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  display: inline-block;
+  border: 1px solid rgba(15, 23, 42, 0.45);
+}
+
+/* Architecture Lens Persona Cards */
+.lens-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.65rem;
+}
+
+.lens-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0;
+  width: 100%;
+  font-size: 0.86rem;
+}
+
+.lens-card-active {
+  border-left: 4px solid var(--pico-primary-focus, #015887);
+  box-shadow: 0 0 0 1px var(--pico-primary);
+}
+
+.mermaid-viewport {
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-background-color);
+  padding: 0.75rem;
+  min-height: 220px;
+}
+
+.mermaid-svg-stage svg {
+  display: block;
+  margin: 0 auto;
+}

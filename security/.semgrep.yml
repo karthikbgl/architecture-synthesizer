@@ -1,0 +1,30 @@
+rules:
+  - id: archsynth-no-unsafe-yaml-load
+    patterns:
+      - pattern: yaml.load($X)
+    message: "Use yaml.safe_load() or archsynth.utils.serialization.loads_data() instead of yaml.load()."
+    languages: [python]
+    severity: ERROR
+
+  - id: archsynth-no-direct-requests
+    patterns:
+      - pattern-either:
+          - pattern: requests.get(...)
+          - pattern: requests.post(...)
+          - pattern: urllib.request.urlopen(...)
+    message: "Route all outbound HTTP calls through archsynth.utils.http.SafeHttpClient for SSRF protection."
+    languages: [python]
+    severity: ERROR
+
+  - id: archsynth-no-shell-true
+    patterns:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+    message: "Avoid shell=True to prevent command injection."
+    languages: [python]
+    severity: ERROR
+
+  - id: archsynth-no-dangerous-innerhtml
+    pattern: dangerouslySetInnerHTML
+    message: "Avoid dangerouslySetInnerHTML in React components to prevent XSS."
+    languages: [typescript, javascript]
+    severity: ERROR

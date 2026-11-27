@@ -1,0 +1,23 @@
+# Optional self-hosted Langfuse observability overlay:
+#   docker compose -f docker-compose.yml -f docker-compose.langfuse.yml up
+services:
+  langfuse:
+    image: langfuse/langfuse:2
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://archsynth:${POSTGRES_PASSWORD:-archsynth_dev_only}@postgres:5432/archsynth
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-change-me-in-production-32-chars!!}
+      SALT: ${LANGFUSE_SALT:-change-me-salt-in-production-32-chars}
+      NEXTAUTH_URL: http://localhost:3000
+      TELEMETRY_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    environment:
+      ARCHSYNTH_DEFAULT_TELEMETRY_PROVIDER: langfuse
+      ARCHSYNTH_LANGFUSE_HOST: http://langfuse:3000
+      ARCHSYNTH_LANGFUSE_PUBLIC_KEY: ${ARCHSYNTH_LANGFUSE_PUBLIC_KEY:-}
+      ARCHSYNTH_LANGFUSE_SECRET_KEY: ${ARCHSYNTH_LANGFUSE_SECRET_KEY:-}

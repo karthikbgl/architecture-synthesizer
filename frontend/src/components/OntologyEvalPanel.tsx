@@ -1,0 +1,330 @@
+import React, { useState } from "react";
+import type { ApiClient } from "../api/client";
+import type {
+  ArchitectureOntology,
+  DiagramStyleConfig,
+  DualArmBenchmarkReport,
+  OntologyValidationReport,
+  RetrievalReport,
+} from "../types/api";
+import { ArchitectureDiagram } from "./ArchitectureDiagram";
+import { GenerationProgress } from "./GenerationProgress";
+import { Mindwalk3DView } from "./Mindwalk3DView";
+import { Orbis3DArchitectureView } from "./Orbis3DArchitectureView";
+
+interface OntologyEvalPanelProps {
+  api: ApiClient;
+  projectId: string;
+  editable: boolean;
+  ontology: ArchitectureOntology | null;
+  diagramConfig?: DiagramStyleConfig;
+  onOntologyUpdated: (next: ArchitectureOntology) => void;
+}
+
+export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
+  api,
+  projectId,
+  editable,
+  ontology,
+  diagramConfig,
+  onOntologyUpdated,
+}) => {
+  const [validation, setValidation] = useState<OntologyValidationReport | null>(null);
+  const [dualArm, setDualArm] = useState<DualArmBenchmarkReport | null>(null);
+  const [retrieval, setRetrieval] = useState<RetrievalReport | null>(null);
+  const [termName, setTermName] = useState("");
+  const [termDef, setTermDef] = useState("");
+  const [statusMsg, setStatusMsg] = useState<string>("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isBuilding, setIsBuilding] = useState(false);
+  const [buildLabel, setBuildLabel] = useState("");
+  const [viewMode, setViewMode] = useState<"2d" | "orbis" | "mindwalk">("2d");
+
+  const handleBuild = async (engine?: string): Promise<void> => {
+    setErrorMsg(null);
+    setStatusMsg("");
+    setIsBuilding(true);
+    setBuildLabel(
+      engine === "nvidia_auto_ontology"
+        ? "Building ontology with NVIDIA Auto Ontology..."
+        : "Building ontology with Native Semantic Engine..."
+    );
+    try {
+      const built = await api.buildOntology(projectId, engine);
+      onOntologyUpdated(built);
+      const val = await api.validateOntology(projectId);
+      setValidation(val);
+      setStatusMsg(`Ontology v${built.version} built with ${built.engine}.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to build ontology");
+    } finally {
+      setIsBuilding(false);
+      setBuildLabel("");
+    }
+  };
+
+  const handleDualArm = async (engine?: string): Promise<void> => {
+    setErrorMsg(null);
+    try {
+      const report = await api.runDualArmEval(projectId, engine);
+      setDualArm(report);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Dual-arm evaluation failed");
+    }
+  };
+
+  const handleRetrieval = async (engine?: string): Promise<void> => {
+    setErrorMsg(null);
+    try {
+      const report = await api.runRetrievalEval(projectId, engine);
+      setRetrieval(report);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Retrieval evaluation failed");
+    }
+  };
+
+  const handleAddTerm = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!termName.trim() || !termDef.trim()) return;
+    setErrorMsg(null);
+    try {
+      const updated = await api.addBusinessTerm(projectId, termName, termDef);
+      onOntologyUpdated(updated);
+      setTermName("");
+      setTermDef("");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to add business term");
+    }
+  };
+
+  return (
+    <section>
+      <article>
+        <header className="row-between">
+          <h4 style={{ marginBottom: 0 }}>
+            Semantic Architecture Ontology (Discover → Ground → Validate → Learn)
+          </h4>
+          {editable ? (
+            <div className="row-gap">
+              <button
+                type="button"
+                className="btn-compact"
+                aria-busy={isBuilding}
+                disabled={isBuilding}
+                onClick={() => void handleBuild("native_graph")}
+              >
+                Build (Native)
+              </button>
+              <button
+                type="button"
+                className="outline btn-compact"
+                disabled={isBuilding}
+                onClick={() => void handleBuild("nvidia_auto_ontology")}
+              >
+                Build (NVIDIA Auto Ontology)
+              </button>
+            </div>
+          ) : null}
+        </header>
+
+        {isBuilding ? <GenerationProgress mode="ontology" label={buildLabel} /> : null}
+        {statusMsg ? <p className="notice">{statusMsg}</p> : null}
+        {errorMsg ? <p className="error-banner">{errorMsg}</p> : null}
+
+        {ontology ? (
+          <div className="metrics-grid">
+            <div className="metric-tile">
+              <strong>{validation ? validation.entity_count : ontology.entities.length}</strong>
+              <small className="muted">Entities ({ontology.engine})</small>
+            </div>
+            <div className="metric-tile">
+              <strong>{validation ? validation.relation_count : ontology.relations.length}</strong>
+              <small className="muted">Relations</small>
+            </div>
+            <div className="metric-tile">
+              <strong>{validation ? validation.term_count : ontology.business_terms.length}</strong>
+              <small className="muted">Business Terms</small>
+            </div>
+            <div className="metric-tile">
+              <strong>
+                {validation
+                  ? `${Math.round(validation.certified_ratio * 100)}%`
+                  : `v${ontology.version}`}
+              </strong>
+              <small className="muted">{validation ? "Certified" : "Ontology Version"}</small>
+            </div>
+          </div>
+        ) : null}
+
+        {ontology && ontology.entities.length > 0 ? (
+          <>
+            <div role="group" style={{ marginBottom: "0.75rem", maxWidth: "540px" }}>
+              <button
+                type="button"
+                className={viewMode === "2d" ? "btn-compact" : "outline secondary btn-compact"}
+                onClick={() => setViewMode("2d")}
+              >
+                2D Layered Diagram
+              </button>
+              <button
+                type="button"
+                className={viewMode === "orbis" ? "btn-compact" : "outline secondary btn-compact"}
+                onClick={() => setViewMode("orbis")}
+              >
+                3D Layered (Orbis)
+              </button>
+              <button
+                type="button"
+                className={viewMode === "mindwalk" ? "btn-compact" : "outline secondary btn-compact"}
+                onClick={() => setViewMode("mindwalk")}
+              >
+                3D City (Mindwalk)
+              </button>
+            </div>
+            {viewMode === "orbis" ? (
+              <Orbis3DArchitectureView
+                title={`${ontology.project_name} Ontology`}
+                nodes={ontology.entities}
+                edges={ontology.relations}
+                diagramConfig={diagramConfig}
+              />
+            ) : viewMode === "mindwalk" ? (
+              <Mindwalk3DView
+                title={`${ontology.project_name} Ontology`}
+                nodes={ontology.entities}
+                edges={ontology.relations}
+              />
+            ) : (
+              <ArchitectureDiagram
+                title={`${ontology.project_name} Ontology Architecture Graph`}
+                nodes={ontology.entities}
+                edges={ontology.relations}
+                diagramConfig={diagramConfig}
+                downloadFilename={`${ontology.project_id}-ontology-graph.svg`}
+              />
+            )}
+            <div className="overflow-auto" style={{ marginTop: "1rem" }}>
+              <table className="striped">
+              <thead>
+                <tr>
+                  <th>Entity</th>
+                  <th>Kind</th>
+                  <th>Technology</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ontology.entities.map((ent) => (
+                  <tr key={ent.id}>
+                    <td>{ent.name}</td>
+                    <td>{ent.kind}</td>
+                    <td>{ent.technology || "—"}</td>
+                    <td>
+                      {ent.certified ? (
+                        <span className="pill pill-ok">Certified</span>
+                      ) : editable ? (
+                        <button
+                          type="button"
+                          className="outline btn-compact"
+                          onClick={async () => {
+                            const next = await api.certifyEntity(projectId, ent.id);
+                            onOntologyUpdated(next);
+                          }}
+                        >
+                          Certify
+                        </button>
+                      ) : (
+                        <span className="pill">Discovered</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          </>
+        ) : (
+          <p className="muted">No ontology discovered yet. Attach sources and click Build.</p>
+        )}
+
+        {editable ? (
+          <form onSubmit={(e) => void handleAddTerm(e)} style={{ marginTop: "1rem" }}>
+            <fieldset role="group">
+              <input
+                placeholder="Certified Business Term"
+                value={termName}
+                onChange={(e) => setTermName(e.target.value)}
+              />
+              <input
+                placeholder="Canonical business definition"
+                value={termDef}
+                onChange={(e) => setTermDef(e.target.value)}
+              />
+              <button type="submit">Add Term</button>
+            </fieldset>
+          </form>
+        ) : null}
+      </article>
+
+      <article>
+        <header className="row-between">
+          <h4 style={{ marginBottom: 0 }}>NVIDIA auto-ontology-eval Benchmarks</h4>
+          {editable ? (
+            <div className="row-gap">
+              <button
+                type="button"
+                className="btn-compact"
+                onClick={() => void handleDualArm("nvidia_auto_ontology_eval")}
+              >
+                Run Dual-Arm Benchmark
+              </button>
+              <button
+                type="button"
+                className="outline btn-compact"
+                onClick={() => void handleRetrieval("nvidia_auto_ontology_eval")}
+              >
+                Run Retrieval Eval
+              </button>
+            </div>
+          ) : null}
+        </header>
+
+        {dualArm ? (
+          <div className="metrics-grid">
+            <div className="metric-tile">
+              <strong>{dualArm.control_avg_score}</strong>
+              <small className="muted">Control (Raw)</small>
+            </div>
+            <div className="metric-tile">
+              <strong>{dualArm.treatment_avg_score}</strong>
+              <small className="muted">Treatment (Ontology)</small>
+            </div>
+            <div className="metric-tile">
+              <strong>
+                {dualArm.score_delta >= 0 ? `+${dualArm.score_delta}` : dualArm.score_delta}
+              </strong>
+              <small className="muted">Ontology Delta</small>
+            </div>
+          </div>
+        ) : null}
+
+        {retrieval ? (
+          <div className="metrics-grid">
+            <div className="metric-tile">
+              <strong>{retrieval.precision_at_k}</strong>
+              <small className="muted">Precision@K</small>
+            </div>
+            <div className="metric-tile">
+              <strong>{retrieval.recall_at_k}</strong>
+              <small className="muted">Recall@K</small>
+            </div>
+            <div className="metric-tile">
+              <strong>{retrieval.mrr}</strong>
+              <small className="muted">MRR</small>
+            </div>
+          </div>
+        ) : null}
+      </article>
+    </section>
+  );
+};

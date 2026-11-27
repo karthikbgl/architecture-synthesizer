@@ -1,0 +1,29 @@
+env:
+  contexts:
+    - name: archsynth-api
+      urls:
+        - "http://backend:8000"
+      includePaths:
+        - "http://backend:8000/.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+jobs:
+  - type: openapi
+    parameters:
+      apiUrl: "http://backend:8000/openapi.json"
+      targetUrl: "http://backend:8000"
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: activeScan
+    parameters:
+      policy: "API-minimal"
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 5
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/zap/wrk"
+      reportFile: "zap-dast-report"

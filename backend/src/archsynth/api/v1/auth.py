@@ -1,0 +1,71 @@
+"""Authentication and RBAC user management endpoints."""
+
+from __future__ import annotations
+
+from typing import List
+
+from fastapi import APIRouter, Depends, status
+
+from archsynth.api.deps import get_container, get_current_user
+from archsynth.api.schemas import LoginRequest, RegisterRequest, TokenResponse, UpdateRoleRequest
+from archsynth.container import AppContainer
+from archsynth.domain.models import Role, UserRecord
+from archsynth.services.audit_service import AuditEvent
+from archsynth.services.auth_service import AuthService
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/register", response_model=UserRecord, status_code=status.HTTP_201_CREATED)
+def register(
+    payload: RegisterRequest,
+    container: AppContainer = Depends(get_container),
+) -> UserRecord:
+    return container.auth.register(
+        email=payload.email,
+        full_name=payload.full_name,
+        password=payload.password,
+        role=payload.role,
+    )
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(
+    payload: LoginRequest,
+    container: AppContainer = Depends(get_container),
+) -> TokenResponse:
+    user, token = container.auth.authenticate(payload.email, payload.password)
+    return TokenResponse(access_token=token, user=user)
+
+
+@router.get("/me", response_model=UserRecord)
+def me(current_user: UserRecord = Depends(get_current_user)) -> UserRecord:
+    return current_user
+
+
+@router.get("/users", response_model=List[UserRecord])
+def list_users(
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> List[UserRecord]:
+    return container.auth.list_users(current_user)
+
+
+@router.patch("/users/{user_id}/role", response_model=UserRecord)
+def update_user_role(
+    user_id: str,
+    payload: UpdateRoleRequest,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> UserRecord:
+    return container.auth.update_role(current_user, user_id, payload.role)
+
+
+@router.get("/audit", response_model=List[AuditEvent])
+def list_audit_events(
+    limit: int = 50,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> List[AuditEvent]:
+    AuthService.require_roles(current_user, [Role.ADMIN])
+    return container.audit.recent_events(limit=limit)

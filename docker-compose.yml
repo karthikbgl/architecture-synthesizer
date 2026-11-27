@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: archsynth
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-archsynth_dev_only}
+      POSTGRES_DB: archsynth
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U archsynth"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
+    env_file:
+      - .env.example
+    environment:
+      ARCHSYNTH_ENV: staging
+      ARCHSYNTH_HOST: 0.0.0.0
+      ARCHSYNTH_DATABASE_URL: postgresql+psycopg://archsynth:${POSTGRES_PASSWORD:-archsynth_dev_only}@postgres:5432/archsynth
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+  zap-dast:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    profiles: ["dast"]
+    depends_on:
+      - backend
+    volumes:
+      - ./security/zap:/zap/wrk:rw
+    command: ["zap.sh", "-cmd", "-autorun", "/zap/wrk/zap-baseline.yaml"]
+
+volumes:
+  postgres_data:

@@ -1,0 +1,627 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App";
+import { clearSession, loadSession, loadUiState, saveSession, saveUiState } from "../utils/session";
+
+function mockJson(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("ArchSynth End-to-End UI Flow", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it("authenticates, creates project, chats, configures sources, runs ontology & NVIDIA eval, and synthesizes", async () => {
+    const user = userEvent.setup();
+    const project = {
+      id: "prj-1",
+      name: "Payments Platform",
+      description: "Core payments",
+      owner_id: "usr-1",
+      config: {
+        output_target: "calm",
+        output_format: "json",
+        llm_provider: "mock",
+        llm_config: {},
+        ontology_engine: "native_graph",
+        ontology_config: {},
+        eval_engine: "nvidia_auto_ontology_eval",
+        eval_config: {},
+      },
+    };
+    const ontology = {
+      project_id: "prj-1",
+      project_name: "Payments Platform",
+      version: 1,
+      engine: "nvidia_auto_ontology",
+      entities: [
+        {
+          id: "sys-payments",
+          name: "Payments Platform",
+          kind: "system",
+          description: "Primary system",
+          technology: "Python",
+          certified: false,
+          confidence: 0.9,
+        },
+      ],
+      relations: [],
+      business_terms: [],
+      metadata: {},
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/auth/register")) {
+        return mockJson({ id: "usr-1", email: "arch@test.io", full_name: "Arch", role: "architect", is_active: true }, 201);
+      }
+      if (url.endsWith("/auth/login")) {
+        return mockJson({
+          access_token: "jwt-123",
+          token_type: "bearer",
+          user: { id: "usr-1", email: "arch@test.io", full_name: "Arch", role: "architect", is_active: true },
+        });
+      }
+      if (url.endsWith("/auth/me")) {
+        return mockJson({
+          id: "usr-1",
+          email: "arch@test.io",
+          full_name: "Arch",
+          role: "architect",
+          is_active: true,
+        });
+      }
+      if (url.endsWith("/plugins")) {
+        return mockJson({
+          sources: [
+            {
+              name: "local_folder",
+              category: "sources",
+              display_name: "Local Source Folder",
+              description: "Local dir",
+              version: "1.0.0",
+              config_schema: { properties: { path: { type: "string", description: "Path" } }, required: ["path"] },
+            },
+          ],
+          outputs: [{ name: "calm", category: "outputs", display_name: "FINOS CALM", description: "CALM", version: "1.0.0", config_schema: {} }],
+          serializers: [{ name: "json", category: "serializers", display_name: "JSON", description: "JSON", version: "1.0.0", config_schema: {} }],
+          llm: [
+            {
+              name: "mock",
+              category: "llm",
+              display_name: "Mock",
+              description: "Mock",
+              version: "1.0.0",
+              config_schema: { properties: { temperature: { type: "number", default: 0 } } },
+            },
+          ],
+          ontology: [
+            {
+              name: "nvidia_auto_ontology",
+              category: "ontology",
+              display_name: "NVIDIA Auto Ontology",
+              description: "NV",
+              version: "1.0.0",
+              config_schema: {},
+            },
+          ],
+          eval: [
+            {
+              name: "nvidia_auto_ontology_eval",
+              category: "eval",
+              display_name: "NVIDIA Eval",
+              description: "Eval",
+              version: "1.0.0",
+              config_schema: {},
+            },
+          ],
+          telemetry: [
+            {
+              name: "langfuse",
+              category: "telemetry",
+              display_name: "Langfuse Observability",
+              description: "Langfuse",
+              version: "1.0.0",
+              config_schema: { properties: { host: { type: "string", description: "Host" } } },
+            },
+          ],
+          storage: [
+            {
+              name: "local_storage",
+              category: "storage",
+              display_name: "Local Architecture Store (Default)",
+              description: "Local store",
+              version: "1.0.0",
+              config_schema: { properties: { root_dir: { type: "string", default: "./data/artifact_store" } } },
+            },
+            {
+              name: "s3",
+              category: "storage",
+              display_name: "Amazon S3",
+              description: "S3",
+              version: "1.0.0",
+              config_schema: { properties: { bucket: { type: "string" } } },
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/templates") && method === "GET") {
+        return mockJson([
+          {
+            id: "tpl-enterprise-calm-langgraph",
+            name: "Enterprise CALM",
+            description: "LangGraph blueprint",
+            orchestrator: "langgraph",
+            tags: ["calm"],
+            system_prompt: "sys",
+            workflow_nodes: [{ id: "ingest", stage: "ingest" }],
+            default_config: project.config,
+            is_builtin: true,
+            created_by: "system",
+          },
+        ]);
+      }
+      if (url.endsWith("/templates") && method === "POST") {
+        return mockJson(
+          {
+            id: "tpl-custom-1",
+            name: "My LangChain Blueprint",
+            description: "Custom",
+            orchestrator: "langchain",
+            tags: ["calm"],
+            system_prompt: "sys",
+            workflow_nodes: [{ id: "ingest", stage: "ingest" }],
+            default_config: project.config,
+            is_builtin: false,
+            created_by: "arch@test.io",
+          },
+          201
+        );
+      }
+      if (url.includes("/templates/tpl-custom-1") && method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/spin-off") && method === "POST") {
+        return mockJson({ ...project, id: "prj-2", name: "Spun Off App" }, 201);
+      }
+      if (url.includes("/observability/dashboard")) {
+        return mockJson({
+          telemetry_provider: "langfuse",
+          langfuse_host: "http://localhost:3000",
+          langfuse_configured: true,
+          langfuse_sdk_installed: false,
+          total_traces: 1,
+          total_generations: 1,
+          total_tokens: 42,
+          avg_latency_ms: 15.2,
+          error_rate: 0,
+          avg_scores: { schema_valid: 1 },
+          by_provider: { mock: 1 },
+          by_template: { "tpl-enterprise-calm-langgraph": 1 },
+          recent_traces: [
+            {
+              id: "trc-1",
+              name: "synthesis.calm",
+              project_id: "prj-1",
+              template_id: "tpl-enterprise-calm-langgraph",
+              orchestrator: "langgraph",
+              llm_provider: "mock",
+              llm_model: "mock",
+              status: "ok",
+              latency_ms: 15.2,
+              total_tokens: 42,
+              spans: [
+                {
+                  id: "spn-1",
+                  name: "langgraph:discover",
+                  span_type: "span",
+                  prompt_tokens: 10,
+                  completion_tokens: 32,
+                  latency_ms: 5,
+                  status: "ok",
+                },
+              ],
+              scores: [{ name: "schema_valid", value: 1, comment: "ok" }],
+              tags: ["calm"],
+              langfuse_synced: true,
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/projects") && method === "GET") return mockJson([]);
+      if (url.endsWith("/projects") && method === "POST") return mockJson(project, 201);
+      if (url.endsWith("/projects/prj-1") && method === "PATCH") return mockJson(project);
+      if (url.endsWith("/chat") && method === "GET") return mockJson([]);
+      if (url.endsWith("/chat") && method === "POST") {
+        return mockJson([
+          { id: "m1", project_id: "prj-1", sender: "user", content: "Customer uses Checkout API" },
+          {
+            id: "m2",
+            project_id: "prj-1",
+            sender: "assistant",
+            content: "Captured!",
+            metadata: {
+              guardrails: {
+                enabled: true,
+                status: "passed",
+                violations: [],
+                redactions: [],
+                grounded_entities: ["Checkout API"],
+                truncated: false,
+              },
+            },
+          },
+        ]);
+      }
+      if (url.endsWith("/sources") && method === "GET") return mockJson([]);
+      if (url.endsWith("/sources") && method === "POST") {
+        return mockJson({ id: "src-1", project_id: "prj-1", plugin_name: "local_folder", label: "Repo", config: { path: "." } }, 201);
+      }
+      if (url.includes("/sources/src-1") && method === "DELETE") return new Response(null, { status: 204 });
+      if (url.endsWith("/ontology") && method === "GET") return mockJson(ontology);
+      if (url.endsWith("/ontology/build")) return mockJson(ontology);
+      if (url.endsWith("/ontology/validate")) {
+        return mockJson({ is_valid: true, entity_count: 1, relation_count: 0, term_count: 0, certified_ratio: 0.5, errors: [], warnings: [] });
+      }
+      if (url.includes("/certify")) {
+        return mockJson({ ...ontology, entities: [{ ...ontology.entities[0], certified: true }] });
+      }
+      if (url.endsWith("/ontology/terms")) return mockJson(ontology);
+      if (url.endsWith("/eval/dual-arm")) {
+        return mockJson({ engine: "nvidia_auto_ontology_eval", total_cases: 2, control_avg_score: 0.4, treatment_avg_score: 0.9, score_delta: 0.5 });
+      }
+      if (url.endsWith("/eval/retrieval")) {
+        return mockJson({ engine: "nvidia_auto_ontology_eval", total_queries: 2, precision_at_k: 0.9, recall_at_k: 1.0, mrr: 1.0 });
+      }
+      if (url.endsWith("/synthesis/runs")) return mockJson([]);
+      if (url.includes("/synthesis/runs/run-1/chat-edit") && method === "POST") {
+        return mockJson({
+          run: {
+            id: "run-1",
+            project_id: "prj-1",
+            output_target: "calm",
+            output_format: "json",
+            ontology_engine: "nvidia_auto_ontology",
+            llm_provider: "mock",
+            rendered_output: '{"unique-id": "arch-prj-1"}',
+            validation_errors: [],
+            is_valid: true,
+            summary: { entity_count: 2 },
+          },
+          messages: [
+            { id: "m3", project_id: "prj-1", sender: "user", content: "[Edit CALM] Add Risk Engine" },
+            { id: "m4", project_id: "prj-1", sender: "assistant", content: "Updated CALM artifact." },
+          ],
+          changes: ["Added Risk Engine"],
+        });
+      }
+      if (url.includes("/synthesis/runs/run-1/publish") && method === "POST") {
+        return mockJson({
+          id: "run-1",
+          project_id: "prj-1",
+          output_target: "calm",
+          output_format: "json",
+          ontology_engine: "nvidia_auto_ontology",
+          llm_provider: "mock",
+          rendered_output: '{"unique-id": "arch-prj-1"}',
+          validation_errors: [],
+          is_valid: true,
+          summary: {
+            entity_count: 1,
+            storage_publication: { provider: "local_storage", uri: "file:///tmp/run-1", location: "/tmp/run-1", files: ["blueprint.md"] },
+          },
+        });
+      }
+      if (url.includes("/synthesis/runs/run-1") && method === "PATCH") {
+        return mockJson({
+          id: "run-1",
+          project_id: "prj-1",
+          output_target: "calm",
+          output_format: "json",
+          ontology_engine: "nvidia_auto_ontology",
+          llm_provider: "mock",
+          rendered_output: '{"unique-id": "arch-prj-1-edited"}',
+          validation_errors: [],
+          is_valid: true,
+          summary: { entity_count: 1 },
+        });
+      }
+      if (url.endsWith("/synthesis/all-lenses")) {
+        return mockJson([
+          {
+            id: "run-1",
+            project_id: "prj-1",
+            output_target: "structurizr",
+            output_format: "json",
+            ontology_engine: "nvidia_auto_ontology",
+            llm_provider: "mock",
+            rendered_output: '{"name": "Payments Platform"}',
+            validation_errors: [],
+            is_valid: true,
+            summary: {
+              entity_count: 1,
+              architecture_lens: { id: "solution_architect", title: "Solution Architect" },
+            },
+          },
+          {
+            id: "run-sec",
+            project_id: "prj-1",
+            output_target: "calm",
+            output_format: "json",
+            ontology_engine: "nvidia_auto_ontology",
+            llm_provider: "mock",
+            rendered_output: '{"unique-id": "arch-prj-1"}',
+            validation_errors: [],
+            is_valid: true,
+            summary: {
+              entity_count: 1,
+              architecture_lens: { id: "security_architect", title: "Security Architect" },
+            },
+          },
+        ]);
+      }
+      if (url.endsWith("/synthesis")) {
+        return mockJson({
+          id: "run-1",
+          project_id: "prj-1",
+          output_target: "calm",
+          output_format: "json",
+          ontology_engine: "nvidia_auto_ontology",
+          llm_provider: "mock",
+          rendered_output: '{"unique-id": "arch-prj-1"}',
+          validation_errors: [],
+          is_valid: true,
+          summary: { entity_count: 1 },
+        });
+      }
+      return mockJson({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+
+    // Toggle light/dark Pico theme on login page
+    await user.click(screen.getByRole("button", { name: "Switch to dark mode" }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    await user.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
+    // Register & login
+    await user.click(screen.getByRole("button", { name: "Register" }));
+    await user.type(screen.getByLabelText("Full Name"), "Arch User");
+    await user.type(screen.getByLabelText("Email"), "arch@test.io");
+    await user.type(screen.getByLabelText("Password"), "SuperSecure123!");
+    await user.click(screen.getByRole("button", { name: "Create Account" }));
+
+    // Create project & open workspace (exercise template & LLM provider selectors)
+    await waitFor(() => expect(screen.getByText("Create Architecture Project")).toBeInTheDocument());
+    await user.type(screen.getByPlaceholderText("Project name"), "Payments Platform");
+    await user.type(screen.getByPlaceholderText("Short description"), "Core payments");
+    await user.selectOptions(screen.getByLabelText("Project Template"), "tpl-enterprise-calm-langgraph");
+    await user.selectOptions(screen.getByLabelText("Project LLM Provider"), "mock");
+    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await waitFor(() => expect(screen.getByText("Payments Platform")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Open Workspace" }));
+
+    // Conversational tab
+    await waitFor(() => expect(screen.getByText("Conversational Architecture Studio")).toBeInTheDocument());
+    await user.type(screen.getByLabelText("Architecture prompt"), "Customer uses Checkout API");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByText("Captured!")).toBeInTheDocument());
+
+    // Sources tab
+    await user.click(screen.getByRole("button", { name: "Sources" }));
+    await user.type(screen.getByPlaceholderText("Source label"), "Repo");
+    await user.type(screen.getByPlaceholderText("Path"), ".");
+    await user.click(screen.getByRole("button", { name: "Attach Source" }));
+    await waitFor(() => expect(screen.getByText("Repo")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+
+    // Ontology & NVIDIA Eval tab (including 3D Layered Orbis toggle)
+    await user.click(screen.getByRole("button", { name: "Ontology" }));
+    await user.click(screen.getByRole("button", { name: /Build \(NVIDIA Auto Ontology\)/i }));
+    await waitFor(() => expect(screen.getByText(/Ontology v1 built/i)).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "3D Layered (Orbis)" }));
+    await user.click(screen.getByRole("button", { name: "2D Layered Diagram" }));
+    await user.click(screen.getByRole("button", { name: "Certify" }));
+    await waitFor(() => expect(screen.getAllByText("Certified").length).toBeGreaterThanOrEqual(2));
+    await user.type(screen.getByPlaceholderText("Certified Business Term"), "Settlement");
+    await user.type(screen.getByPlaceholderText("Canonical business definition"), "Cleared funds");
+    await user.click(screen.getByRole("button", { name: "Add Term" }));
+    await user.click(screen.getByRole("button", { name: "Run Dual-Arm Benchmark" }));
+    await waitFor(() => expect(screen.getByText("+0.5")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Run Retrieval Eval" }));
+    await waitFor(() => expect(screen.getByText("Precision@K")).toBeInTheDocument());
+
+    // Config tab — exercise dropdown & schema form handlers
+    await user.click(screen.getByRole("button", { name: "Config" }));
+    await user.selectOptions(screen.getByLabelText("Workflow Template"), "tpl-enterprise-calm-langgraph");
+    await user.selectOptions(screen.getByLabelText("Output Standard"), "calm");
+    await user.selectOptions(screen.getByLabelText("Output Serialization"), "json");
+    await user.selectOptions(screen.getByLabelText("LLM Provider"), "mock");
+    await user.selectOptions(screen.getByLabelText("Ontology Engine"), "nvidia_auto_ontology");
+    await user.selectOptions(screen.getByLabelText("Ontology Eval Module"), "nvidia_auto_ontology_eval");
+    await user.selectOptions(screen.getByLabelText("Artifact Storage Backend"), "s3");
+    await user.selectOptions(screen.getByLabelText("Artifact Storage Backend"), "local_storage");
+    await user.type(screen.getByPlaceholderText("Host"), "http://localhost:3000");
+    await user.click(screen.getByRole("button", { name: "Save Project Configuration" }));
+
+    // Architecture Lens tab — auto-generates across all personas on entry, switches personas & runs batch actions
+    await user.click(screen.getByRole("button", { name: "Architecture Lens" }));
+    await waitFor(() => expect(screen.getAllByText("Schema Valid").length).toBeGreaterThanOrEqual(1));
+    await user.click(screen.getByRole("radio", { name: /Security Architect/i }));
+    expect(screen.getByText(/^Lens: Security Architect$/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /Solution Architect/i }));
+    await user.click(screen.getByRole("button", { name: /Generate All 6 Personas/i }));
+    await user.click(screen.getByLabelText("Diagrams"));
+    await user.click(screen.getByRole("button", { name: /Auto-Generate From How Info Was Read/i }));
+    await user.click(screen.getByLabelText("Diagrams"));
+    await user.click(screen.getByRole("button", { name: /Run Configured/i }));
+    await user.click(screen.getByRole("button", { name: /Quick CALM YAML/i }));
+    await user.click(screen.getByRole("button", { name: /Quick Structurizr JSON/i }));
+    await waitFor(() => expect(screen.getAllByText("Schema Valid").length).toBeGreaterThanOrEqual(1));
+
+    // Edit artifact in right-side chat, force regenerate, resize 3 panes, & publish to storage
+    await user.click(screen.getAllByRole("button", { name: "Edit in Chat" })[0]);
+    await user.selectOptions(screen.getByLabelText("Chat target section"), "blueprint");
+    await user.type(screen.getByLabelText("Architecture prompt"), "Add Risk Engine");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByText(/Updated CALM artifact/i)).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Force Regenerate All" }));
+    await user.click(screen.getAllByRole("button", { name: "Force Regenerate" })[0]);
+    await user.click(screen.getAllByRole("button", { name: /Publish \(local_storage\)/i })[0]);
+
+    const leftSplitter = screen.getByRole("separator", { name: "Resize left sidebar" });
+    const rightSplitter = screen.getByRole("separator", { name: "Resize right chat panel" });
+    fireEvent.mouseDown(leftSplitter);
+    fireEvent.mouseMove(window, { clientX: 300 });
+    fireEvent.mouseUp(window);
+    fireEvent.keyDown(leftSplitter, { key: "ArrowRight" });
+    fireEvent.keyDown(leftSplitter, { key: "ArrowLeft" });
+    fireEvent.doubleClick(leftSplitter);
+    fireEvent.mouseDown(rightSplitter);
+    fireEvent.mouseMove(window, { clientX: 700 });
+    fireEvent.mouseUp(window);
+    fireEvent.keyDown(rightSplitter, { key: "ArrowLeft" });
+    fireEvent.keyDown(rightSplitter, { key: "ArrowRight" });
+    fireEvent.doubleClick(rightSplitter);
+
+    // Project Langfuse Observability tab
+    await user.click(screen.getByRole("button", { name: "Langfuse" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Langfuse Monitoring & LLM Observability Dashboard/i)).toBeInTheDocument()
+    );
+    await user.click(screen.getByRole("button", { name: "synthesis.calm" }));
+    await user.click(screen.getByRole("button", { name: "Refresh Telemetry" }));
+
+    // Top-level Templates Studio (create custom + spin off) and Langfuse Dashboard
+    await user.click(screen.getByRole("button", { name: "Templates" }));
+    await waitFor(() => expect(screen.getByText(/LangGraph & LangChain Project Templates/i)).toBeInTheDocument());
+    await user.type(screen.getByPlaceholderText("Template name"), "My LangChain Blueprint");
+    await user.type(screen.getByPlaceholderText("Template description"), "Custom desc");
+    await user.selectOptions(screen.getByLabelText("Template Orchestrator"), "langchain");
+    await user.selectOptions(screen.getByLabelText("Template Output Target"), "calm");
+    await user.selectOptions(screen.getByLabelText("Template Output Format"), "yaml");
+    await user.selectOptions(screen.getByLabelText("Template LLM Provider"), "mock");
+    await user.click(screen.getByRole("button", { name: "Save Template" }));
+    await waitFor(() => expect(screen.getByText("My LangChain Blueprint")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.type(screen.getByLabelText("New project name for Enterprise CALM"), "Spun Off App");
+    await user.click(screen.getAllByRole("button", { name: "Spin Off Project" })[0]);
+    await waitFor(() => expect(screen.getByText("Spun Off App")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Langfuse Dashboard" }));
+    await waitFor(() => expect(screen.getByText("Total Traces")).toBeInTheDocument());
+
+    // Back to Projects and Sign Out
+    await user.click(screen.getByRole("button", { name: "Projects" }));
+    await user.click(screen.getByRole("button", { name: "Sign Out" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Sign In" }).length).toBeGreaterThanOrEqual(1)
+    );
+  });
+
+  it("handles login errors and project creation selectors cleanly", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => mockJson({ detail: "Invalid credentials" }, 401))
+    );
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Register" }));
+    await user.selectOptions(screen.getByLabelText("Role"), "viewer");
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+    await user.type(screen.getByLabelText("Email"), "bad@test.io");
+    await user.type(screen.getByLabelText("Password"), "wrongpass123");
+    const submitBtn = screen.getAllByRole("button", { name: "Sign In" })[1];
+    await user.click(submitBtn);
+    await waitFor(() => expect(screen.getByText("Invalid credentials")).toBeInTheDocument());
+  });
+
+  it("restores persisted session and active project across page refresh and clears on 401 expiry", async () => {
+    const savedUser = {
+      id: "usr-1",
+      email: "arch@test.io",
+      full_name: "Arch",
+      role: "architect" as const,
+      is_active: true,
+    };
+    const savedProject = {
+      id: "prj-saved",
+      name: "Persisted Platform",
+      description: "Restored on reload",
+      owner_id: "usr-1",
+      config: {
+        output_target: "calm",
+        output_format: "json",
+        llm_provider: "mock",
+        llm_config: {},
+        ontology_engine: "native_graph",
+        ontology_config: {},
+        eval_engine: "nvidia_auto_ontology_eval",
+        eval_config: {},
+      },
+    };
+    saveSession({ access_token: "jwt-persisted", user: savedUser });
+    saveUiState({ view: "projects", activeProjectId: "prj-saved" });
+    expect(loadSession()?.access_token).toBe("jwt-persisted");
+    expect(loadUiState().activeProjectId).toBe("prj-saved");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/auth/me")) return mockJson(savedUser);
+        if (url.endsWith("/plugins")) return mockJson({ sources: [], outputs: [], serializers: [], llm: [], ontology: [], eval: [], telemetry: [] });
+        if (url.endsWith("/projects")) return mockJson([savedProject]);
+        if (url.endsWith("/templates")) return mockJson([]);
+        if (url.endsWith("/chat")) return mockJson([]);
+        if (url.endsWith("/sources")) return mockJson([]);
+        if (url.endsWith("/ontology")) return mockJson({ project_id: "prj-saved", project_name: "Persisted Platform", version: 1, engine: "native_graph", entities: [], relations: [], business_terms: [], metadata: {} });
+        if (url.endsWith("/synthesis/runs")) return mockJson([]);
+        return mockJson({});
+      })
+    );
+
+    // Mount simulates a full page refresh — should stay logged in & reopen saved project
+    const { unmount } = render(<App />);
+    await waitFor(() => expect(screen.getByText("Persisted Platform")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Conversational Architecture Studio")).toBeInTheDocument());
+    unmount();
+
+    // Expired JWT (401 from /auth/me) should automatically clear session and show Login
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => mockJson({ detail: "Token expired" }, 401))
+    );
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Sign In" }).length).toBeGreaterThanOrEqual(1));
+    expect(loadSession()).toBeNull();
+
+    // Corrupted storage values & restricted storage errors degrade gracefully
+    window.localStorage.setItem("archsynth.session", "{bad-json");
+    window.sessionStorage.setItem("archsynth.ui", "{bad-json");
+    expect(loadSession()).toBeNull();
+    expect(loadUiState()).toEqual({ view: "projects", activeProjectId: null });
+
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    const removeSpy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    saveSession({ access_token: "x", user: savedUser });
+    saveUiState({ view: "templates", activeProjectId: null });
+    clearSession();
+    setSpy.mockRestore();
+    removeSpy.mockRestore();
+  });
+});

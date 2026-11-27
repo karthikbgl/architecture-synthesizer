@@ -1,0 +1,384 @@
+export type Role = "admin" | "architect" | "viewer";
+
+export interface UserRecord {
+  id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  is_active: boolean;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  user: UserRecord;
+}
+
+export interface JsonSchemaProperty {
+  type?: string;
+  title?: string;
+  description?: string;
+  default?: unknown;
+  anyOf?: Array<{ type?: string }>;
+  items?: { type?: string };
+}
+
+export interface PluginDescriptor {
+  name: string;
+  category: string;
+  display_name: string;
+  description: string;
+  version: string;
+  config_schema: {
+    properties?: Record<string, JsonSchemaProperty>;
+    required?: string[];
+  };
+}
+
+export type PluginCatalog = Record<string, PluginDescriptor[]>;
+
+export interface LLMGuardrailsConfig {
+  enabled: boolean;
+  enforce_architecture_scope: boolean;
+  block_prompt_injection: boolean;
+  redact_pii_and_secrets: boolean;
+  require_grounding_citations: boolean;
+  response_format_policy: "structured_concise" | "strict_grounded" | "freeform";
+  max_response_chars: number;
+  blocked_topics: string[];
+}
+
+export interface GuardrailReport {
+  enabled: boolean;
+  status: "passed" | "redacted" | "blocked" | string;
+  violations: string[];
+  redactions: string[];
+  grounded_entities: string[];
+  truncated: boolean;
+}
+
+export type DiagramFramework =
+  | "c4"
+  | "togaf"
+  | "bian"
+  | "finos_calm"
+  | "archimate"
+  | "fsi_payments";
+
+export type Visualizer3DEngine = "orbis" | "mindwalk";
+export type DiagramDetailLevel = "simple" | "balanced" | "detailed";
+
+export interface DiagramStyleConfig {
+  framework: DiagramFramework;
+  layout_direction: "TB" | "LR";
+  show_trust_boundaries: boolean;
+  show_edge_labels: boolean;
+  show_technology_badges: boolean;
+  show_controls_overlay: boolean;
+  visualizer_3d?: Visualizer3DEngine;
+  detail_level?: DiagramDetailLevel;
+}
+
+export interface ProjectConfig {
+  output_target: string;
+  output_format: string;
+  llm_provider: string;
+  llm_config: Record<string, unknown>;
+  ontology_engine: string;
+  ontology_config: Record<string, unknown>;
+  eval_engine: string;
+  eval_config: Record<string, unknown>;
+  template_id?: string | null;
+  telemetry_provider?: string;
+  telemetry_config?: Record<string, unknown>;
+  guardrails?: LLMGuardrailsConfig;
+  diagram_config?: DiagramStyleConfig;
+  artifact_storage_provider?: string;
+  artifact_storage_config?: Record<string, unknown>;
+}
+
+export interface WorkflowNodeSpec {
+  id: string;
+  stage: string;
+  prompt_template?: string;
+  next_node?: string | null;
+  on_validation_error?: string | null;
+}
+
+export type ReadChannel = "code" | "document" | "diagram" | "conversation";
+
+export interface ProcessedArtifactSummary {
+  title: string;
+  artifact_type: string;
+  read_channel?: ReadChannel | string;
+  read_method?: string;
+  plugin_name: string;
+  location: string;
+  char_count: number;
+  source_id: string;
+}
+
+export interface ReadChannelStats {
+  count: number;
+  char_count: number;
+  methods: string[];
+  plugins: string[];
+  titles: string[];
+}
+
+export interface ReadProfile {
+  total_artifacts: number;
+  dominant_channel: string;
+  selected_channels: string[];
+  recommended_output_target: string;
+  recommendation_reason: string;
+  channels: Record<string, ReadChannelStats>;
+}
+
+export interface ProjectTemplateRecord {
+  id: string;
+  name: string;
+  description: string;
+  orchestrator: "langgraph" | "langchain";
+  tags: string[];
+  system_prompt: string;
+  workflow_nodes: WorkflowNodeSpec[];
+  default_config: ProjectConfig;
+  is_builtin: boolean;
+  created_by: string;
+}
+
+export interface SpanRecord {
+  id: string;
+  name: string;
+  span_type: string;
+  model?: string | null;
+  provider?: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  latency_ms: number;
+  status: string;
+}
+
+export interface TraceScore {
+  name: string;
+  value: number;
+  comment: string;
+}
+
+export interface TraceRecord {
+  id: string;
+  name: string;
+  project_id?: string | null;
+  template_id?: string | null;
+  orchestrator?: string | null;
+  llm_provider?: string | null;
+  llm_model?: string | null;
+  status: string;
+  latency_ms: number;
+  total_tokens: number;
+  spans: SpanRecord[];
+  scores: TraceScore[];
+  tags: string[];
+  langfuse_synced: boolean;
+}
+
+export interface ObservabilityDashboard {
+  telemetry_provider: string;
+  langfuse_host?: string | null;
+  langfuse_configured: boolean;
+  langfuse_sdk_installed: boolean;
+  total_traces: number;
+  total_generations: number;
+  total_tokens: number;
+  avg_latency_ms: number;
+  error_rate: number;
+  avg_scores: Record<string, number>;
+  by_provider: Record<string, number>;
+  by_template: Record<string, number>;
+  recent_traces: TraceRecord[];
+}
+
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  description: string;
+  owner_id: string;
+  config: ProjectConfig;
+}
+
+export interface SourceRecord {
+  id: string;
+  project_id: string;
+  plugin_name: string;
+  label: string;
+  config: Record<string, unknown>;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  project_id: string;
+  sender: "user" | "assistant" | "system";
+  content: string;
+  metadata?: {
+    guardrails?: GuardrailReport;
+    [key: string]: unknown;
+  };
+}
+
+export interface OntologyEntity {
+  id: string;
+  name: string;
+  kind: string;
+  description: string;
+  technology: string;
+  certified: boolean;
+  confidence: number;
+}
+
+export interface OntologyRelation {
+  id: string;
+  source_id: string;
+  target_id: string;
+  predicate: string;
+  protocol: string;
+}
+
+export interface BusinessTerm {
+  id: string;
+  term: string;
+  definition: string;
+  certified: boolean;
+}
+
+export interface ArchitectureOntology {
+  project_id: string;
+  project_name: string;
+  version: number;
+  engine: string;
+  entities: OntologyEntity[];
+  relations: OntologyRelation[];
+  business_terms: BusinessTerm[];
+  metadata: Record<string, unknown>;
+}
+
+export interface OntologyValidationReport {
+  is_valid: boolean;
+  entity_count: number;
+  relation_count: number;
+  term_count: number;
+  certified_ratio: number;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface DualArmBenchmarkReport {
+  engine: string;
+  total_cases: number;
+  control_avg_score: number;
+  treatment_avg_score: number;
+  score_delta: number;
+}
+
+export interface RetrievalReport {
+  engine: string;
+  total_queries: number;
+  precision_at_k: number;
+  recall_at_k: number;
+  mrr: number;
+}
+
+export interface ArchitectureGraphNode {
+  id: string;
+  name: string;
+  kind: string;
+  technology?: string;
+  description?: string;
+  certified?: boolean;
+  provenance?: string[];
+}
+
+export interface ArchitectureGraphEdge {
+  id: string;
+  source_id: string;
+  target_id: string;
+  predicate: string;
+  protocol?: string;
+}
+
+export interface ModuleSummary {
+  name: string;
+  kind: string;
+  technology: string;
+  role_summary: string;
+  source_files: string[];
+}
+
+export type ArchitectureLensId =
+  | "solution_architect"
+  | "enterprise_architect"
+  | "security_architect"
+  | "data_architect"
+  | "information_architect"
+  | "cloud_platform_architect";
+
+export interface ArchitectureLensProfile {
+  id: ArchitectureLensId;
+  title: string;
+  tagline: string;
+  diagram_framework: DiagramFramework;
+  recommended_target: string;
+  recommended_format: string;
+  focus_areas: string[];
+}
+
+export interface ApplicationSummary {
+  project_name: string;
+  primary_purpose: string;
+  executive_summary: string;
+  tech_stack: string[];
+  capabilities: string[];
+  key_workflows: string[];
+  security_and_compliance: string[];
+  module_summaries: ModuleSummary[];
+  lens_id?: ArchitectureLensId;
+  lens_title?: string;
+  lens_tagline?: string;
+  lens_insights?: string[];
+}
+
+export interface SynthesizedArtifactsBundle {
+  diagram_config?: DiagramStyleConfig;
+  architecture_lens?: ArchitectureLensProfile;
+  application_summary?: ApplicationSummary;
+  mermaid_diagram: string;
+  markdown_blueprint: string;
+  graph_nodes: ArchitectureGraphNode[];
+  graph_edges: ArchitectureGraphEdge[];
+}
+
+export interface StoragePublication {
+  provider: string;
+  location: string;
+  uri: string;
+  files: string[];
+}
+
+export interface ChatModifyArtifactResponse {
+  run: SynthesisRunRecord;
+  messages: ChatMessageRecord[];
+  changes: string[];
+}
+
+export interface SynthesisRunRecord {
+  id: string;
+  project_id: string;
+  output_target: string;
+  output_format: string;
+  ontology_engine: string;
+  llm_provider: string;
+  rendered_output: string;
+  validation_errors: string[];
+  is_valid: boolean;
+  summary: Record<string, unknown>;
+}

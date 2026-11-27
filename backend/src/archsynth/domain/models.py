@@ -1,0 +1,188 @@
+"""Core domain DTOs and configuration models."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
+
+from archsynth.utils.guardrails import LLMGuardrailsConfig
+
+
+def utc_now() -> datetime:
+    """Return current timezone-aware UTC datetime."""
+    return datetime.now(timezone.utc)
+
+
+class Role(str, Enum):
+    """RBAC roles enforced across API and CLI."""
+
+    ADMIN = "admin"
+    ARCHITECT = "architect"
+    VIEWER = "viewer"
+
+
+class OutputTarget(str, Enum):
+    """Supported architecture output standards (extensible via plugin registry)."""
+
+    C4 = "c4"
+    STRUCTURIZR = "structurizr"
+    CALM = "calm"
+    ONTOLOGY_GRAPH = "ontology_graph"
+
+
+class OutputFormat(str, Enum):
+    """Supported output serialization formats."""
+
+    JSON = "json"
+    YAML = "yaml"
+
+
+class UserRecord(BaseModel):
+    """Domain representation of an application user."""
+
+    id: str
+    email: str
+    full_name: str
+    role: Role = Role.ARCHITECT
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class DiagramStyleConfig(BaseModel):
+    """Configurable visual architecture diagram notation and layout options."""
+
+    framework: str = Field(
+        default="c4",
+        pattern="^(c4|togaf|bian|finos_calm|archimate|fsi_payments)$",
+        description="Diagram notation (C4, TOGAF ADM, BIAN, FINOS CALM, ArchiMate, FSI Payments).",
+    )
+    layout_direction: str = Field(
+        default="TB",
+        pattern="^(TB|LR)$",
+        description="Diagram flow direction: TB (Top-to-Bottom layers) or LR (Left-to-Right).",
+    )
+    show_trust_boundaries: bool = Field(
+        default=True,
+        description="Draw swimlane/trust-boundary frames around architectural layers.",
+    )
+    show_edge_labels: bool = Field(
+        default=True,
+        description="Render relationship predicates on connector arrows.",
+    )
+    show_technology_badges: bool = Field(
+        default=True,
+        description="Show technology/runtime labels on architecture elements.",
+    )
+    show_controls_overlay: bool = Field(
+        default=True,
+        description="Include security, compliance, and governance controls in the diagram.",
+    )
+    visualizer_3d: str = Field(
+        default="orbis",
+        pattern="^(orbis|mindwalk)$",
+        description="Default 3D visualizer engine: Orbis layered or Mindwalk city/tree replay.",
+    )
+    detail_level: str = Field(
+        default="simple",
+        pattern="^(simple|balanced|detailed)$",
+        description="Diagram abstraction level: simple (executive), balanced, or detailed (full graph).",
+    )
+
+
+class ProjectConfig(BaseModel):
+    """Per-project plug-and-play pipeline configuration."""
+
+    output_target: str = OutputTarget.CALM.value
+    output_format: str = OutputFormat.JSON.value
+    llm_provider: str = "mock"
+    llm_config: Dict[str, Any] = Field(default_factory=dict)
+    ontology_engine: str = "native_graph"
+    ontology_config: Dict[str, Any] = Field(default_factory=dict)
+    eval_engine: str = "native_eval"
+    eval_config: Dict[str, Any] = Field(default_factory=dict)
+    template_id: Optional[str] = None
+    telemetry_provider: str = "langfuse"
+    telemetry_config: Dict[str, Any] = Field(default_factory=dict)
+    guardrails: LLMGuardrailsConfig = Field(default_factory=LLMGuardrailsConfig)
+    diagram_config: DiagramStyleConfig = Field(default_factory=DiagramStyleConfig)
+    artifact_storage_provider: str = "local_storage"
+    artifact_storage_config: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ProjectRecord(BaseModel):
+    """Domain representation of a configurable architecture project."""
+
+    id: str
+    name: str
+    description: str = ""
+    owner_id: str
+    config: ProjectConfig = Field(default_factory=ProjectConfig)
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
+class SourceRecord(BaseModel):
+    """Domain representation of an attached pluggable input source."""
+
+    id: str
+    project_id: str
+    plugin_name: str
+    label: str
+    config: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class ChatMessageRecord(BaseModel):
+    """Single turn in a project's conversational architecture studio."""
+
+    id: str
+    project_id: str
+    sender: str  # "user" | "assistant" | "system"
+    content: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class IngestedArtifact(BaseModel):
+    """Normalized document/code/diagram/chat artifact produced by any SourcePlugin."""
+
+    source_id: str
+    plugin_name: str
+    artifact_type: str  # "code" | "document" | "wiki" | "diagram" | "conversation" | "schema"
+    title: str
+    content: str
+    location: str = ""
+    mime_type: str = "text/plain"
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class SynthesisRunRecord(BaseModel):
+    """Persisted record of a synthesis execution and rendered output."""
+
+    id: str
+    project_id: str
+    output_target: str
+    output_format: str
+    ontology_engine: str
+    llm_provider: str
+    rendered_output: str
+    validation_errors: List[str] = Field(default_factory=list)
+    is_valid: bool = True
+    summary: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class EvalRunRecord(BaseModel):
+    """Persisted record of an ontology evaluation run."""
+
+    id: str
+    project_id: str
+    eval_engine: str
+    eval_mode: str  # "dual_arm" | "retrieval" | "judge"
+    metrics: Dict[str, Any] = Field(default_factory=dict)
+    details: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utc_now)
+    notes: Optional[str] = None

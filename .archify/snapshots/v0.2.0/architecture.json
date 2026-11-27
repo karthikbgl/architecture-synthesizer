@@ -1,0 +1,265 @@
+{
+  "schemaVersion": "1.0.0",
+  "diagramType": "architecture",
+  "version": "v0.2.0",
+  "generatedAt": "2026-11-26T21:10:00Z",
+  "project": {
+    "name": "ArchSynth (read-from-source)",
+    "slug": "archsynth",
+    "summary": "Ontology-driven, technology-agnostic, plug-and-play architecture synthesis platform transforming Conversational UI/CLI, Wikis/Docs/Diagrams, and Source Code into schema-validated C4, Structurizr, FINOS CALM, and JSON-LD specifications with NVIDIA auto-ontology & auto-ontology-eval integration."
+  },
+  "boundaries": [
+    { "id": "access", "label": "Access Surfaces & Auth Perimeter", "layer": 0, "color": "#38bdf8" },
+    { "id": "services", "label": "Modular Single-Responsibility Services & Security Core", "layer": 1, "color": "#818cf8" },
+    { "id": "plugins", "label": "Plug-and-Play Pipeline (Registry + Entry Points)", "layer": 2, "color": "#34d399" },
+    { "id": "ontology_eval", "label": "Semantic Ontology & NVIDIA Eval Layer", "layer": 3, "color": "#fbbf24" },
+    { "id": "persistence_outputs", "label": "Domain Repositories & Validated Output Standards", "layer": 4, "color": "#f472b6" }
+  ],
+  "nodes": [
+    {
+      "id": "react-ui",
+      "label": "React Schema-Driven UI",
+      "kind": "webclient",
+      "boundary": "access",
+      "technology": "React 19 · TypeScript (strict) · Vite",
+      "summary": "Dynamic project workspace rendering plugin forms directly from backend JSON Schemas, conversational studio, ontology certifier, NVIDIA eval runner, and JSON/YAML spec exporter.",
+      "evidence": [
+        { "path": "frontend/src/App.tsx", "role": "Root RBAC-aware shell & project dashboard" },
+        { "path": "frontend/src/components/PluginConfigForm.tsx", "role": "Schema-driven dynamic plugin form renderer" },
+        { "path": "frontend/src/pages/ProjectWorkspacePage.tsx", "role": "5-tab architecture workspace" },
+        { "path": "frontend/src/components/OntologyEvalPanel.tsx", "role": "Ontology certification & NVIDIA eval panel" }
+      ]
+    },
+    {
+      "id": "fastapi-gateway",
+      "label": "FastAPI v1 REST API & Security Middleware",
+      "kind": "api",
+      "boundary": "access",
+      "technology": "FastAPI · Uvicorn · OpenAPI 3.1",
+      "summary": "Thin app factory composing dedicated security middleware (CORS + CSP/HSTS/X-Frame headers), typed exception handlers, Bearer JWT/RBAC dependencies, and v1 routers.",
+      "evidence": [
+        { "path": "backend/src/archsynth/main.py", "role": "Thin FastAPI factory & health probes" },
+        { "path": "backend/src/archsynth/api/middleware.py", "role": "CORS & defense-in-depth HTTP security headers" },
+        { "path": "backend/src/archsynth/api/exceptions.py", "role": "Domain, SSRF & path-security exception handlers" },
+        { "path": "backend/src/archsynth/api/deps.py", "role": "Bearer JWT auth & DI container resolution" }
+      ]
+    },
+    {
+      "id": "typer-cli",
+      "label": "Modular archsynth CLI",
+      "kind": "cli",
+      "boundary": "access",
+      "technology": "Typer · Python 3.9–3.13",
+      "summary": "Modular CLI split into cli/context.py and 8 domain command modules (auth, plugins, projects, sources, chat, ontology, evals, admin) supporting offline local mode and remote REST API mode.",
+      "evidence": [
+        { "path": "backend/src/archsynth/cli/app.py", "role": "Thin CLI entrypoint composing command routers" },
+        { "path": "backend/src/archsynth/cli/context.py", "role": "Shared local/remote CLI runtime context" },
+        { "path": "backend/src/archsynth/cli/commands/projects.py", "role": "Project CLI commands" },
+        { "path": "backend/src/archsynth/cli/commands/ontology.py", "role": "Ontology CLI commands" },
+        { "path": "backend/src/archsynth/cli/commands/evals.py", "role": "NVIDIA auto-ontology-eval CLI commands" }
+      ]
+    },
+    {
+      "id": "workflow-services",
+      "label": "Workflow Services (Project · Source · Upload · Conversation · Synthesis)",
+      "kind": "service",
+      "boundary": "services",
+      "technology": "Python · Pydantic v2",
+      "summary": "Single-responsibility business workflow services separating project lifecycle, connector ingestion, hardened file uploads, ontology-grounded chat, and spec synthesis.",
+      "evidence": [
+        { "path": "backend/src/archsynth/services/project_service.py", "role": "Project CRUD & ownership enforcement" },
+        { "path": "backend/src/archsynth/services/source_service.py", "role": "Pluggable source attachment & artifact collection" },
+        { "path": "backend/src/archsynth/services/upload_service.py", "role": "Sanitized document/diagram upload confinement" },
+        { "path": "backend/src/archsynth/services/conversation_service.py", "role": "Ontology-grounded conversational studio service" },
+        { "path": "backend/src/archsynth/services/synthesis_service.py", "role": "End-to-end synthesis & schema validation orchestration" }
+      ]
+    },
+    {
+      "id": "platform-services",
+      "label": "Platform Services (Auth · Secret · Audit · Health · PluginCatalog)",
+      "kind": "service",
+      "boundary": "services",
+      "technology": "Python · Scrypt · JWT · Fernet · Structlog",
+      "summary": "Dedicated cross-cutting services enforcing authentication/RBAC, at-rest secret encryption & masking, redacted governance audit trails, readiness probes, and plugin schema validation.",
+      "evidence": [
+        { "path": "backend/src/archsynth/container.py", "role": "Unified AppContainer DI wiring" },
+        { "path": "backend/src/archsynth/services/auth_service.py", "role": "JWT & RBAC service" },
+        { "path": "backend/src/archsynth/services/secret_service.py", "role": "Fernet/KMS-ready secret encryption & masking service" },
+        { "path": "backend/src/archsynth/services/audit_service.py", "role": "Redacted security audit event service" },
+        { "path": "backend/src/archsynth/services/health_service.py", "role": "Liveness & backing-service readiness service" },
+        { "path": "backend/src/archsynth/services/plugin_service.py", "role": "Plugin catalog & schema validation service" }
+      ]
+    },
+    {
+      "id": "dry-utils",
+      "label": "Centralized Security & DRY Utils",
+      "kind": "library",
+      "boundary": "services",
+      "technology": "cryptography · httpx · defusedxml · structlog",
+      "summary": "Shared zero-duplication utility modules: Scrypt/JWT/Fernet crypto, SSRF-guarded SafeHttpClient, path-traversal confinement, canonical JSON/YAML schema validation, and redacted logging.",
+      "evidence": [
+        { "path": "backend/src/archsynth/utils/crypto.py", "role": "Scrypt, JWT, Fernet cipher & masking" },
+        { "path": "backend/src/archsynth/utils/http.py", "role": "SafeHttpClient with SSRF guard & exponential backoff" },
+        { "path": "backend/src/archsynth/utils/files.py", "role": "Allowed-root path confinement & upload validation" },
+        { "path": "backend/src/archsynth/utils/serialization.py", "role": "JSON/YAML serialization & JSON Schema validator" }
+      ]
+    },
+    {
+      "id": "source-connectors",
+      "label": "7 Input Source Plugins & Analyzers",
+      "kind": "connectors",
+      "boundary": "plugins",
+      "technology": "AST · python-docx · defusedxml · REST APIs",
+      "summary": "Ingests Conversational UI, Local Folders, GitHub, GitLab, Confluence, Word/Markdown docs, and SVG/PNG/Mermaid/PlantUML diagrams into normalized IngestedArtifacts enriched by deterministic analyzers.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/sources/local_folder.py", "role": "Sandboxed filesystem repository scanner" },
+        { "path": "backend/src/archsynth/plugins/sources/github.py", "role": "GitHub REST API v3 connector" },
+        { "path": "backend/src/archsynth/plugins/sources/gitlab.py", "role": "GitLab REST API v4 connector" },
+        { "path": "backend/src/archsynth/plugins/sources/confluence.py", "role": "Confluence Cloud/Server wiki connector" },
+        { "path": "backend/src/archsynth/plugins/sources/document.py", "role": "Word (.docx) & Markdown parser" },
+        { "path": "backend/src/archsynth/plugins/sources/diagram.py", "role": "XXE-safe defusedxml SVG & multimodal diagram connector" },
+        { "path": "backend/src/archsynth/plugins/analyzers/static_code.py", "role": "Python AST, package.json, pyproject, Docker Compose, SQL DDL analyzer" }
+      ]
+    },
+    {
+      "id": "plugin-registry",
+      "label": "Dynamic Plugin Registry",
+      "kind": "registry",
+      "boundary": "plugins",
+      "technology": "ABCs · importlib.metadata entry_points",
+      "summary": "Discovers and validates 22 built-in plugins plus third-party pip-installed plugins across 6 categories, exporting Pydantic JSON Schemas for zero-duplication UI/CLI forms.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/base.py", "role": "Plugin ABC contracts & PluginDescriptor schema export" },
+        { "path": "backend/src/archsynth/plugins/registry.py", "role": "Category-typed PluginRegistry & entry_points loader" }
+      ]
+    },
+    {
+      "id": "llm-providers",
+      "label": "5 Pluggable LLM Providers",
+      "kind": "ai",
+      "boundary": "plugins",
+      "technology": "Mock · OpenAI · Anthropic · Gemini · Ollama",
+      "summary": "Provider-agnostic multimodal completion layer supporting text and diagram vision inference through SafeHttpClient plus an offline deterministic Mock provider.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/llm/mock.py", "role": "Deterministic offline provider for CI & tests" },
+        { "path": "backend/src/archsynth/plugins/llm/openai.py", "role": "OpenAI Chat & Vision adapter" },
+        { "path": "backend/src/archsynth/plugins/llm/anthropic.py", "role": "Anthropic Claude Messages & Vision adapter" },
+        { "path": "backend/src/archsynth/plugins/llm/gemini.py", "role": "Google Gemini GenerateContent & Vision adapter" },
+        { "path": "backend/src/archsynth/plugins/llm/ollama.py", "role": "Air-gapped local Ollama adapter" }
+      ]
+    },
+    {
+      "id": "ontology-engine",
+      "label": "Semantic Architecture Ontology + NVIDIA Auto Ontology",
+      "kind": "ontology",
+      "boundary": "ontology_eval",
+      "technology": "Native Semantic Graph · NVIDIA/auto-ontology",
+      "summary": "Implements the 5-stage Discover -> Ground -> Validate -> Expose -> Learn lifecycle over typed entities, semantic triples, provenance, and certified business terms, with pluggable NVIDIA Auto Ontology API/SDK grounding.",
+      "evidence": [
+        { "path": "backend/src/archsynth/domain/ontology.py", "role": "Canonical ArchitectureOntology graph, validation, query & certification" },
+        { "path": "backend/src/archsynth/services/ontology_service.py", "role": "Ontology lifecycle orchestration service" },
+        { "path": "backend/src/archsynth/plugins/ontology/native_graph.py", "role": "Zero-dependency built-in hybrid ontology engine" },
+        { "path": "backend/src/archsynth/plugins/ontology/nvidia_auto_ontology.py", "role": "NVIDIA auto-ontology readiness, compile, term search & Q&A adapter" }
+      ]
+    },
+    {
+      "id": "eval-engine",
+      "label": "NVIDIA auto-ontology-eval Suite",
+      "kind": "evaluation",
+      "boundary": "ontology_eval",
+      "technology": "Dual-Arm Benchmark · Retrieval · Standalone Judge",
+      "summary": "Quantifies ontology grounding lift via Dual-Arm comparative evaluation (raw baseline vs. ontology-grounded treatment), Retrieval metrics (Precision@K, Recall@K, MRR), and standalone CSV/JSON judge re-scoring.",
+      "evidence": [
+        { "path": "backend/src/archsynth/services/eval_service.py", "role": "Evaluation orchestration & persistence service" },
+        { "path": "backend/src/archsynth/plugins/eval/native_eval.py", "role": "Core dual-arm, retrieval & judge scoring algorithms" },
+        { "path": "backend/src/archsynth/plugins/eval/nvidia_auto_ontology_eval.py", "role": "NVIDIA auto-ontology-eval compatible CSV/JSON judge & suite adapter" }
+      ]
+    },
+    {
+      "id": "sql-storage",
+      "label": "Modular Domain SQL Repositories (SQLite / PostgreSQL + pgvector)",
+      "kind": "database",
+      "boundary": "persistence_outputs",
+      "technology": "SQLAlchemy 2.0 · SQLite · PostgreSQL · pgvector",
+      "summary": "Six single-responsibility SQLAlchemy repositories (users, projects, sources, chat, ontology, runs) composed behind SqlRepository and Repository Protocol.",
+      "evidence": [
+        { "path": "backend/src/archsynth/storage/base.py", "role": "Repository Protocol abstraction" },
+        { "path": "backend/src/archsynth/storage/sql_repository.py", "role": "Repository facade & engine/health lifecycle" },
+        { "path": "backend/src/archsynth/storage/repositories/users.py", "role": "UserSqlRepository" },
+        { "path": "backend/src/archsynth/storage/repositories/projects.py", "role": "ProjectSqlRepository" },
+        { "path": "backend/src/archsynth/storage/repositories/sources.py", "role": "SourceSqlRepository" },
+        { "path": "backend/src/archsynth/storage/repositories/chat.py", "role": "ChatSqlRepository" },
+        { "path": "backend/src/archsynth/storage/repositories/ontology.py", "role": "OntologySqlRepository" },
+        { "path": "backend/src/archsynth/storage/repositories/runs.py", "role": "RunSqlRepository" }
+      ]
+    },
+    {
+      "id": "output-renderers",
+      "label": "C4 · Structurizr · FINOS CALM · JSON-LD Renderers",
+      "kind": "outputs",
+      "boundary": "persistence_outputs",
+      "technology": "JSON Schema Draft 2020-12 · JSON · YAML",
+      "summary": "Projects the canonical ontology into schema-validated C4 Model, Structurizr Workspace, FINOS CALM 1.0, or Ontology JSON-LD outputs serialized cleanly to JSON or YAML per project.",
+      "evidence": [
+        { "path": "backend/src/archsynth/plugins/outputs/c4.py", "role": "C4 Context/Container/Component renderer + schema validation" },
+        { "path": "backend/src/archsynth/plugins/outputs/structurizr.py", "role": "Structurizr Workspace renderer + schema validation" },
+        { "path": "backend/src/archsynth/plugins/outputs/calm.py", "role": "FINOS CALM 1.0 renderer + JSON Schema validation" },
+        { "path": "backend/src/archsynth/plugins/outputs/ontology_graph.py", "role": "JSON-LD Knowledge Graph exporter" },
+        { "path": "backend/src/archsynth/plugins/serializers/formats.py", "role": "JSON & YAML serializer plugins" }
+      ]
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "react-ui", "to": "fastapi-gateway", "label": "Schema-driven REST calls & uploads", "protocol": "HTTPS / JSON", "control": "Bearer JWT + CORS" },
+    { "id": "e2", "from": "typer-cli", "to": "fastapi-gateway", "label": "Remote mode API calls (--api-url)", "protocol": "HTTPS / JSON", "control": "Bearer JWT" },
+    { "id": "e3", "from": "typer-cli", "to": "workflow-services", "label": "Offline local mode invocation", "protocol": "In-Process Python", "control": "RBAC + Safe Paths" },
+    { "id": "e4", "from": "fastapi-gateway", "to": "platform-services", "label": "JWT verification, plugin catalog & audit", "protocol": "FastAPI DI", "control": "JWT + RBAC + Audit" },
+    { "id": "e5", "from": "fastapi-gateway", "to": "workflow-services", "label": "Authenticated project/source/chat/synthesis flows", "protocol": "FastAPI DI", "control": "RBAC Guards" },
+    { "id": "e6", "from": "workflow-services", "to": "platform-services", "label": "Secret encryption, schema validation & audit events", "protocol": "Service API", "control": "Fernet + Redacted Audit" },
+    { "id": "e7", "from": "platform-services", "to": "dry-utils", "label": "Crypto, SSRF HTTP, safe files & structured logs", "protocol": "Python API", "control": "SSRF & Path Guards" },
+    { "id": "e8", "from": "platform-services", "to": "plugin-registry", "label": "Resolve configured plugins & schemas", "protocol": "Registry Lookup", "control": "Pydantic Schema Validation" },
+    { "id": "e9", "from": "workflow-services", "to": "source-connectors", "label": "Ingest code, wikis, docs, diagrams, chat", "protocol": "SourcePlugin ABC", "control": "Path & SSRF Allowlists" },
+    { "id": "e10", "from": "source-connectors", "to": "ontology-engine", "label": "Normalized IngestedArtifacts", "protocol": "Domain DTO", "control": "XXE-Safe Parsing" },
+    { "id": "e11", "from": "llm-providers", "to": "ontology-engine", "label": "Optional multimodal & semantic enrichment", "protocol": "LLMProviderPlugin", "control": "Encrypted API Keys" },
+    { "id": "e12", "from": "ontology-engine", "to": "eval-engine", "label": "Grounded ontology vs. raw baseline", "protocol": "OntologyEvalPlugin", "control": "Deterministic + LLM Judge" },
+    { "id": "e13", "from": "workflow-services", "to": "sql-storage", "label": "Persist encrypted configs, runs & snapshots", "protocol": "Domain Repositories", "control": "Fernet At-Rest Encryption" },
+    { "id": "e14", "from": "ontology-engine", "to": "output-renderers", "label": "Project ontology to C4/Structurizr/CALM", "protocol": "OutputFormatterPlugin", "control": "JSON Schema Validation" }
+  ],
+  "adrs": [
+    {
+      "id": "ADR-001",
+      "title": "Canonical Semantic Architecture Ontology as Intermediate Representation",
+      "status": "Accepted",
+      "decision": "All input connectors normalize into a typed ArchitectureOntology (Discover -> Ground -> Validate -> Expose -> Learn) rather than translating source-to-target directly.",
+      "rationale": "Reduces M x N connector-to-output complexity to M + N, preserves source provenance and human certification, and enables direct integration with NVIDIA Auto Ontology and Auto Ontology Eval."
+    },
+    {
+      "id": "ADR-002",
+      "title": "Dynamic Plugin Registry with JSON Schema Export for Schema-Driven UI",
+      "status": "Accepted",
+      "decision": "Every plugin inherits BasePlugin and exports a Pydantic v2 JSON Schema consumed by React's PluginConfigForm and the CLI.",
+      "rationale": "Guarantees zero duplicated UI/CLI forms, supports third-party Python entry_points extensions, and enforces strict server-side configuration validation."
+    },
+    {
+      "id": "ADR-003",
+      "title": "Shift-Left Security-by-Design via Centralized DRY Utilities",
+      "status": "Accepted",
+      "decision": "All cryptographic, HTTP, file I/O, and serialization logic must flow through archsynth.utils.* enforced by Semgrep, Bandit, and Ruff S-rules.",
+      "rationale": "Prevents inconsistent security controls by applying Scrypt password hashing, Fernet encryption, SSRF IP filtering, path confinement, and defusedxml XXE defense universally."
+    },
+    {
+      "id": "ADR-004",
+      "title": "Docs-as-Code with Versioned Archify JSON IR and Code-Evidence Verification",
+      "status": "Accepted",
+      "decision": "System architecture is authored as versioned JSON snapshots under .archify/snapshots/ and compiled deterministically into README.md and interactive readme.html via scripts/docs_build.py.",
+      "rationale": "Eliminates documentation drift by validating every referenced file path in CI, tracking architecture checksums across versions, and enabling before/delta/after diffs in PRs."
+    },
+    {
+      "id": "ADR-005",
+      "title": "Single-Responsibility Modular Backend Services, Domain Repositories & CLI Command Routers",
+      "status": "Accepted",
+      "decision": "Decompose backend orchestration into dedicated services (Auth, Secret, Audit, Health, PluginCatalog, Project, Source, Upload, Conversation, Ontology, Eval, Synthesis), 6 domain SQLAlchemy repositories, isolated API middleware/exception modules, and 8 CLI command modules.",
+      "rationale": "Enforces clear bounded contexts, simplifies unit testing and dependency swapping (e.g. Fernet -> KMS, SQLite -> PostgreSQL), and prevents monolithic service bloat."
+    }
+  ]
+}
