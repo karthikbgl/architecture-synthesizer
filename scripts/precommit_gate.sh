@@ -51,11 +51,15 @@ if [[ "$MODE" == "staged" ]]; then
   fi
 fi
 
-PYTHON_BIN="$ROOT_DIR/backend/.venv/bin/python"
+if [[ -d "$ROOT_DIR/backend/.venv/Scripts" ]]; then
+  VENV_BIN="$ROOT_DIR/backend/.venv/Scripts"
+else
+  VENV_BIN="$ROOT_DIR/backend/.venv/bin"
+fi
+PYTHON_BIN="$VENV_BIN/python"
 if [[ ! -x "$PYTHON_BIN" ]]; then
   PYTHON_BIN="$(command -v python3 || command -v python)"
 fi
-VENV_BIN="$ROOT_DIR/backend/.venv/bin"
 
 step() {
   printf '\n\033[1;34m==> [gatekeeper] %s\033[0m\n' "$1"

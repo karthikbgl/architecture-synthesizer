@@ -1,21 +1,33 @@
-.PHONY: install-backend install-frontend test-backend test-frontend lint sast sca secrets fuzz dast-zap docs docs-check dev-backend dev-frontend
+.PHONY: install install-backend install-frontend test-backend test-frontend lint sast sca secrets fuzz dast-zap docs docs-check dev-backend dev-frontend
 
-PYTHON ?= backend/.venv/bin/python
-PYTEST ?= backend/.venv/bin/pytest
-RUFF ?= backend/.venv/bin/ruff
-MYPY ?= backend/.venv/bin/mypy
-BANDIT ?= backend/.venv/bin/bandit
-PIP_AUDIT ?= backend/.venv/bin/pip-audit
-DETECT_SECRETS ?= backend/.venv/bin/detect-secrets
+ifeq ($(OS),Windows_NT)
+  SYS_PYTHON ?= python
+  VENV_BIN := backend/.venv/Scripts
+else
+  SYS_PYTHON ?= python3
+  VENV_BIN := backend/.venv/bin
+endif
+
+PYTHON ?= $(VENV_BIN)/python
+PIP ?= $(VENV_BIN)/pip
+UVICORN ?= $(VENV_BIN)/uvicorn
+PYTEST ?= $(VENV_BIN)/pytest
+RUFF ?= $(VENV_BIN)/ruff
+MYPY ?= $(VENV_BIN)/mypy
+BANDIT ?= $(VENV_BIN)/bandit
+PIP_AUDIT ?= $(VENV_BIN)/pip-audit
+DETECT_SECRETS ?= $(VENV_BIN)/detect-secrets
 
 PIP_INDEX_URL ?= https://pypi.org/simple
 PIP_TRUSTED_HOST ?=
 PIP_FLAGS = --index-url $(PIP_INDEX_URL)$(if $(PIP_TRUSTED_HOST), --trusted-host $(PIP_TRUSTED_HOST),)
 
+install: install-backend install-frontend
+
 install-backend:
-	python3 -m venv backend/.venv
-	backend/.venv/bin/pip install $(PIP_FLAGS) --upgrade pip setuptools wheel
-	backend/.venv/bin/pip install $(PIP_FLAGS) -e "backend[dev]"
+	$(SYS_PYTHON) -m venv backend/.venv
+	$(PIP) install $(PIP_FLAGS) --upgrade pip setuptools wheel
+	$(PIP) install $(PIP_FLAGS) -e "backend[dev]"
 
 install-frontend:
 	cd frontend && npm install
@@ -53,7 +65,7 @@ docs-check:
 	$(PYTHON) scripts/docs_build.py --check
 
 dev-backend:
-	cd backend && ../backend/.venv/bin/uvicorn archsynth.main:app --reload --port 8000
+	cd backend && ../$(UVICORN) archsynth.main:app --reload --port 8000
 
 dev-frontend:
 	cd frontend && npm run dev

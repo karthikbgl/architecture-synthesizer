@@ -310,8 +310,31 @@ This repository uses an **Archify-compatible Docs-as-Code** workflow so architec
 
 ---
 
-### Option A: Run Locally (FastAPI Backend + React UI)
+### Option A: Run Locally (Windows, macOS & Linux — FastAPI Backend + React UI)
 
+#### Quick Cross-Platform One-Command Install (Windows, macOS, or Linux)
+```bash
+# Works identically on Windows (PowerShell / cmd), macOS, and Linux (no Make required):
+python scripts/install.py
+# Or on Windows PowerShell natively:
+.\scripts\install.ps1
+```
+- Creates `.env` from `.env.example`, sets up `backend/.venv`, installs backend + frontend dependencies, runs `archsynth admin migrate`, and enables the local Git pre-commit gatekeeper hook.
+- Supports corporate PyPI mirrors via `--pip-index-url` / `--pip-trusted-host` (or `PIP_INDEX_URL` / `PIP_TRUSTED_HOST`).
+
+#### Start Locally on Windows (PowerShell)
+```powershell
+# Launch both FastAPI backend (port 8000) and React UI (port 5173):
+.\scripts\dev.ps1
+
+# Or run separately in two PowerShell terminals:
+# Terminal 1 (Backend):
+cd backend; .\.venv\Scripts\uvicorn.exe archsynth.main:app --reload --port 8000
+# Terminal 2 (Frontend):
+cd frontend; npm run dev
+```
+
+#### Start Locally on macOS / Linux (Makefile)
 1. **Configure Environment (12-Factor):**
    ```bash
    cp .env.example .env
