@@ -38,4 +38,5 @@ class PluginCatalogService:
         self.validate_plugin_config(PluginCategory.ONTOLOGY, cfg.ontology_engine, cfg.ontology_config)
         self.validate_plugin_config(PluginCategory.EVAL, cfg.eval_engine, cfg.eval_config)
         self.validate_plugin_config(PluginCategory.TELEMETRY, cfg.telemetry_provider, cfg.telemetry_config)
+        self.validate_plugin_config(PluginCategory.GUARDRAILS, cfg.guardrail_provider, cfg.guardrail_config)
         return cfg

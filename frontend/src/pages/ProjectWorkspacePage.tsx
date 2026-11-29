@@ -184,6 +184,13 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
       ),
     [plugins.storage, draftConfig.artifact_storage_provider]
   );
+  const activeGuardrailDesc = useMemo(
+    () =>
+      (plugins.guardrails ?? []).find(
+        (d) => d.name === (draftConfig.guardrail_provider ?? "native_guardrails")
+      ),
+    [plugins.guardrails, draftConfig.guardrail_provider]
+  );
 
   useEffect(() => {
     setRunsLoaded(false);
@@ -840,7 +847,46 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                 </details>
 
                 <details open>
-                  <summary>LLM Response Guardrails</summary>
+                  <summary>
+                    4-Gate LLM Guardrails ({activeGuardrailDesc?.display_name ?? "Native 4-Gate Guardrails"})
+                  </summary>
+                  {(plugins.guardrails ?? []).length > 0 ? (
+                    <label style={{ marginTop: "0.4rem" }}>
+                      Guardrails Adapter (NeMo / Meta Llama Guard / BYO)
+                      <select
+                        aria-label="Guardrails Adapter"
+                        value={draftConfig.guardrail_provider ?? "native_guardrails"}
+                        onChange={(e) => {
+                          const nextAdapter = e.target.value;
+                          const desc = (plugins.guardrails ?? []).find(
+                            (d) => d.name === nextAdapter
+                          );
+                          setDraftConfig({
+                            ...draftConfig,
+                            guardrail_provider: nextAdapter,
+                            guardrail_config: buildSchemaDefaults(desc?.config_schema.properties),
+                          });
+                        }}
+                        disabled={!editable}
+                      >
+                        {(plugins.guardrails ?? []).map((p) => (
+                          <option key={p.name} value={p.name}>
+                            {p.display_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  {activeGuardrailDesc ? (
+                    <PluginConfigForm
+                      descriptor={activeGuardrailDesc}
+                      value={draftConfig.guardrail_config ?? {}}
+                      onChange={(next) =>
+                        setDraftConfig({ ...draftConfig, guardrail_config: next })
+                      }
+                      disabled={!editable}
+                    />
+                  ) : null}
                   <GuardrailsPanel
                     value={draftConfig.guardrails}
                     onChange={(next) => setDraftConfig({ ...draftConfig, guardrails: next })}
@@ -869,6 +915,56 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                       onChange={(next) => setDraftConfig({ ...draftConfig, ontology_config: next })}
                       disabled={!editable}
                     />
+                  </details>
+                ) : null}
+
+                {(plugins.skills ?? []).length > 0 ? (
+                  <details>
+                    <summary>
+                      Architecture Skill Packs (
+                      {(plugins.skills ?? []).filter((s) => {
+                        const disabledList = Array.isArray(
+                          draftConfig.ontology_config?.disabled_skills
+                        )
+                          ? (draftConfig.ontology_config.disabled_skills as string[])
+                          : [];
+                        return !disabledList.includes(s.name);
+                      }).length}
+                      /{(plugins.skills ?? []).length} active)
+                    </summary>
+                    <div className="stack-xs" style={{ marginTop: "0.5rem" }}>
+                      {(plugins.skills ?? []).map((skill) => {
+                        const disabledList = Array.isArray(
+                          draftConfig.ontology_config?.disabled_skills
+                        )
+                          ? (draftConfig.ontology_config.disabled_skills as string[])
+                          : [];
+                        const isEnabled = !disabledList.includes(skill.name);
+                        return (
+                          <label key={skill.name} style={{ display: "block", marginBottom: "0.35rem" }}>
+                            <input
+                              type="checkbox"
+                              checked={isEnabled}
+                              disabled={!editable}
+                              onChange={(e) => {
+                                const nextDisabled = e.target.checked
+                                  ? disabledList.filter((id) => id !== skill.name)
+                                  : [...disabledList, skill.name];
+                                setDraftConfig({
+                                  ...draftConfig,
+                                  ontology_config: {
+                                    ...draftConfig.ontology_config,
+                                    disabled_skills: nextDisabled,
+                                  },
+                                });
+                              }}
+                            />{" "}
+                            <strong>{skill.display_name}</strong>{" "}
+                            <small className="muted">— {skill.description}</small>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </details>
                 ) : null}
 

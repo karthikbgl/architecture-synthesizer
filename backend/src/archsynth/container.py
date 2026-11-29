@@ -78,7 +78,8 @@ def build_container(
     audit_svc = AuditService()
     health_svc = HealthService(repo=repo, registry=plugin_registry)
     telemetry_svc = TelemetryService(repo=repo, registry=plugin_registry, settings=cfg)
-    auth_svc = AuthService(repo=repo, settings=cfg)
+    auth_svc = AuthService(repo=repo, settings=cfg, registry=plugin_registry)
+    auth_svc.ensure_bootstrap_accounts()
     project_svc = ProjectService(
         repo=repo,
         plugins=plugin_svc,

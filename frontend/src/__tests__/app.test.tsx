@@ -165,6 +165,42 @@ describe("ArchSynth End-to-End UI Flow", () => {
               config_schema: { properties: { bucket: { type: "string" } } },
             },
           ],
+          skills: [
+            {
+              name: "tech-stack-runtime",
+              category: "skills",
+              display_name: "Tech Stack & Runtime",
+              description: "Identifies runtimes and frameworks",
+              version: "1.0.0",
+              config_schema: {},
+            },
+          ],
+          guardrails: [
+            {
+              name: "native_guardrails",
+              category: "guardrails",
+              display_name: "Native 4-Gate Guardrails (Built-in)",
+              description: "Built-in",
+              version: "1.0.0",
+              config_schema: { properties: { strict_mode: { type: "boolean", default: false } } },
+            },
+            {
+              name: "nemo_guardrails",
+              category: "guardrails",
+              display_name: "NVIDIA NeMo Guardrails",
+              description: "NeMo",
+              version: "1.0.0",
+              config_schema: { properties: { base_url: { type: "string", description: "NeMo URL" } } },
+            },
+            {
+              name: "llama_guard",
+              category: "guardrails",
+              display_name: "Meta Llama Guard",
+              description: "Llama Guard",
+              version: "1.0.0",
+              config_schema: { properties: { model: { type: "string", default: "meta-llama/Llama-Guard-3-8B" } } },
+            },
+          ],
         });
       }
       if (url.endsWith("/templates") && method === "GET") {
@@ -484,7 +520,14 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.selectOptions(screen.getByLabelText("Ontology Eval Module"), "nvidia_auto_ontology_eval");
     await user.selectOptions(screen.getByLabelText("Artifact Storage Backend"), "s3");
     await user.selectOptions(screen.getByLabelText("Artifact Storage Backend"), "local_storage");
+    await user.selectOptions(screen.getByLabelText("Guardrails Adapter"), "nemo_guardrails");
+    await user.selectOptions(screen.getByLabelText("Guardrails Adapter"), "llama_guard");
+    await user.selectOptions(screen.getByLabelText("Guardrails Adapter"), "native_guardrails");
     await user.type(screen.getByPlaceholderText("Host"), "http://localhost:3000");
+    await user.click(screen.getByText(/Architecture Skill Packs/i));
+    const skillCheckbox = screen.getByRole("checkbox", { name: /Tech Stack & Runtime/i });
+    await user.click(skillCheckbox);
+    await user.click(skillCheckbox);
     await user.click(screen.getByRole("button", { name: "Save Project Configuration" }));
 
     // Architecture Lens tab — auto-generates across all personas on entry, switches personas & runs batch actions
@@ -656,5 +699,66 @@ describe("ArchSynth End-to-End UI Flow", () => {
     clearSession();
     setSpy.mockRestore();
     removeSpy.mockRestore();
+  });
+
+  it("supports Super User vs Architect login, directory selection, and RBAC user management", async () => {
+    const user = userEvent.setup();
+    const superUser = {
+      id: "usr-su",
+      email: "superuser@archsynth.local",
+      full_name: "ArchSynth Super User",
+      role: "admin" as const,
+      is_active: true,
+    };
+    const architectUser = {
+      id: "usr-arch",
+      email: "architect@archsynth.local",
+      full_name: "Enterprise Architect",
+      role: "architect" as const,
+      is_active: true,
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.endsWith("/auth/providers")) {
+          return mockJson([
+            { name: "local", category: "identity", display_name: "Local Account (Built-in)", description: "Local", version: "1.0.0", config_schema: {} },
+            { name: "ldap", category: "identity", display_name: "LDAP / Active Directory", description: "LDAP", version: "1.0.0", config_schema: {} },
+            { name: "oidc", category: "identity", display_name: "OIDC / Entra ID / Okta", description: "OIDC", version: "1.0.0", config_schema: {} },
+          ]);
+        }
+        if (url.endsWith("/auth/login")) {
+          return mockJson({ access_token: "jwt-su", token_type: "bearer", user: superUser });
+        }
+        if (url.endsWith("/auth/me")) return mockJson(superUser);
+        if (url.endsWith("/auth/users") && method === "GET") {
+          return mockJson([superUser, architectUser]);
+        }
+        if (url.includes("/auth/users/usr-arch/role") && method === "PATCH") {
+          return mockJson({ ...architectUser, role: "admin" });
+        }
+        if (url.endsWith("/plugins")) return mockJson({ sources: [], outputs: [], serializers: [], llm: [], ontology: [], eval: [], telemetry: [] });
+        if (url.endsWith("/projects")) return mockJson([]);
+        if (url.endsWith("/templates")) return mockJson([]);
+        return mockJson({});
+      })
+    );
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByLabelText("Identity Directory")).toBeInTheDocument());
+    await user.selectOptions(screen.getByLabelText("Identity Directory"), "ldap");
+    await user.selectOptions(screen.getByLabelText("Identity Directory"), "local");
+    await user.click(screen.getByRole("button", { name: "Fill Architect" }));
+    await user.click(screen.getByRole("button", { name: "Fill Super User" }));
+    await user.click(screen.getAllByRole("button", { name: "Sign In" })[1]);
+
+    await waitFor(() => expect(screen.getByText("Super User")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /RBAC & Directory/i }));
+    await waitFor(() => expect(screen.getByText("Enterprise Architect")).toBeInTheDocument());
+    await user.selectOptions(screen.getByLabelText("Role for architect@archsynth.local"), "admin");
+    await user.click(screen.getByRole("button", { name: "Refresh Users" }));
   });
 });

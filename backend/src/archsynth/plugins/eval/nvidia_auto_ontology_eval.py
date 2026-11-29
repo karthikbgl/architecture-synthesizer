@@ -17,10 +17,18 @@ from archsynth.domain.eval_models import (
     RetrievalCase,
     RetrievalReport,
 )
-from archsynth.domain.ontology import ArchitectureOntology
-from archsynth.plugins.base import LLMProviderPlugin
+from archsynth.domain.models import IngestedArtifact
+from archsynth.domain.ontology import (
+    ArchitectureOntology,
+    OntologyEntity,
+    OntologyEntityKind,
+    slugify_id,
+)
+from archsynth.plugins.base import LLMProviderPlugin, SkillPlugin
 from archsynth.plugins.eval.native_eval import NativeOntologyEvalPlugin
+from archsynth.skills.loader import load_builtin_skills
 from archsynth.utils.files import ensure_safe_path
+from archsynth.utils.map_reduce_pipeline import run_two_stage_map_reduce
 
 
 class NvidiaAutoOntologyEvalConfig(BaseModel):
@@ -58,6 +66,94 @@ def load_judge_rows_from_csv(csv_path: Path, allowed_roots: Sequence[Path]) -> L
                 )
             )
     return rows
+
+
+class SkillBenchmarkCase(BaseModel):
+    """Benchmark case measuring Precision/Recall of skill-driven pattern & domain detection."""
+
+    case_id: str
+    project_name: str
+    artifacts: List[IngestedArtifact]
+    expected_labels: List[str]
+
+
+class SkillArmMetrics(BaseModel):
+    """Precision/Recall/F1 metrics for one benchmark arm (skills disabled vs. enabled)."""
+
+    precision: float
+    recall: float
+    f1: float
+    detected_labels: List[str] = Field(default_factory=list)
+    grounded_detections: int = 0
+    rejected_detections: int = 0
+
+
+class SkillBenchmarkCaseResult(BaseModel):
+    """Control (no skills) vs. Treatment (skill pack enabled) comparison for one benchmark case."""
+
+    case_id: str
+    expected_labels: List[str]
+    control: SkillArmMetrics
+    treatment: SkillArmMetrics
+    f1_delta: float
+
+
+class SkillBenchmarkReport(BaseModel):
+    """Aggregate benchmark report quantifying skill pack lift across cases."""
+
+    engine: str = "nvidia_auto_ontology_eval"
+    cases_evaluated: int
+    control_macro_f1: float
+    treatment_macro_f1: float
+    f1_lift: float
+    results: List[SkillBenchmarkCaseResult] = Field(default_factory=list)
+
+
+def _score_skill_labels(
+    expected: Sequence[str],
+    predicted: Sequence[str],
+    grounded: int,
+    rejected: int,
+) -> SkillArmMetrics:
+    exp_set = {lbl.strip().lower() for lbl in expected if lbl.strip()}
+    pred_set = {lbl.strip().lower() for lbl in predicted if lbl.strip()}
+    true_pos = len(exp_set & pred_set)
+    precision = round(true_pos / len(pred_set), 4) if pred_set else 0.0
+    recall = round(true_pos / len(exp_set), 4) if exp_set else 0.0
+    f1 = round((2 * precision * recall) / (precision + recall), 4) if (precision + recall) else 0.0
+    return SkillArmMetrics(
+        precision=precision,
+        recall=recall,
+        f1=f1,
+        detected_labels=sorted(pred_set),
+        grounded_detections=grounded,
+        rejected_detections=rejected,
+    )
+
+
+def _run_skill_arm(
+    case: SkillBenchmarkCase,
+    llm_provider: LLMProviderPlugin,
+    skills: Sequence[SkillPlugin],
+    llm_config: Optional[Dict[str, Any]],
+) -> SkillArmMetrics:
+    root_id = slugify_id("sys", case.project_name)
+    ontology = ArchitectureOntology(project_id=case.case_id, project_name=case.project_name)
+    ontology.upsert_entity(OntologyEntity(id=root_id, name=case.project_name, kind=OntologyEntityKind.SYSTEM))
+    domain_map = run_two_stage_map_reduce(
+        project_name=case.project_name,
+        artifacts=case.artifacts,
+        ontology=ontology,
+        root_system_id=root_id,
+        llm_provider=llm_provider,
+        llm_config=llm_config,
+        skills=skills,
+    )
+    skill_summary = domain_map.get("skills", {})
+    labels = list(skill_summary.get("labels", [])) if isinstance(skill_summary, dict) else []
+    grounded = int(skill_summary.get("grounded_detections", 0)) if isinstance(skill_summary, dict) else 0
+    rejected = int(skill_summary.get("rejected_detections", 0)) if isinstance(skill_summary, dict) else 0
+    return _score_skill_labels(case.expected_labels, labels, grounded, rejected)
 
 
 class NvidiaAutoOntologyEvalPlugin(NativeOntologyEvalPlugin):
@@ -140,3 +236,37 @@ class NvidiaAutoOntologyEvalPlugin(NativeOntologyEvalPlugin):
         report = self.run_judge(rows=rows, llm_provider=llm_provider, llm_config=llm_config, config=config)
         report.source_path = str(csv_path)
         return report
+
+    def evaluate_skill_pack(
+        self,
+        cases: Sequence[SkillBenchmarkCase],
+        llm_provider: LLMProviderPlugin,
+        skills: Optional[Sequence[SkillPlugin]] = None,
+        llm_config: Optional[Dict[str, Any]] = None,
+    ) -> SkillBenchmarkReport:
+        """Benchmark Precision/Recall/F1 of pattern & domain detection with vs. without skills."""
+        active_skills = list(skills) if skills is not None else load_builtin_skills()
+        results: List[SkillBenchmarkCaseResult] = []
+        for case in cases:
+            control = _run_skill_arm(case, llm_provider, skills=(), llm_config=llm_config)
+            treatment = _run_skill_arm(case, llm_provider, skills=active_skills, llm_config=llm_config)
+            results.append(
+                SkillBenchmarkCaseResult(
+                    case_id=case.case_id,
+                    expected_labels=case.expected_labels,
+                    control=control,
+                    treatment=treatment,
+                    f1_delta=round(treatment.f1 - control.f1, 4),
+                )
+            )
+        count = len(results)
+        ctrl_f1 = round(sum(r.control.f1 for r in results) / count, 4) if count else 0.0
+        treat_f1 = round(sum(r.treatment.f1 for r in results) / count, 4) if count else 0.0
+        return SkillBenchmarkReport(
+            engine=self.name,
+            cases_evaluated=count,
+            control_macro_f1=ctrl_f1,
+            treatment_macro_f1=treat_f1,
+            f1_lift=round(treat_f1 - ctrl_f1, 4),
+            results=results,
+        )

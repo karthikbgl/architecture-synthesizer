@@ -10,10 +10,19 @@ from archsynth.api.deps import get_container, get_current_user
 from archsynth.api.schemas import LoginRequest, RegisterRequest, TokenResponse, UpdateRoleRequest
 from archsynth.container import AppContainer
 from archsynth.domain.models import Role, UserRecord
+from archsynth.plugins.base import PluginDescriptor
 from archsynth.services.audit_service import AuditEvent
 from archsynth.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.get("/providers", response_model=List[PluginDescriptor])
+def list_identity_providers(
+    container: AppContainer = Depends(get_container),
+) -> List[PluginDescriptor]:
+    """Return available identity/directory providers (Local, LDAP/AD, OIDC, BYO)."""
+    return container.auth.list_identity_providers()
 
 
 @router.post("/register", response_model=UserRecord, status_code=status.HTTP_201_CREATED)
@@ -34,7 +43,12 @@ def login(
     payload: LoginRequest,
     container: AppContainer = Depends(get_container),
 ) -> TokenResponse:
-    user, token = container.auth.authenticate(payload.email, payload.password)
+    user, token = container.auth.authenticate(
+        payload.email,
+        payload.password,
+        provider=payload.provider,
+        provider_config=payload.provider_config or None,
+    )
     return TokenResponse(access_token=token, user=user)
 
 

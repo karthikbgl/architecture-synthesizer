@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from pydantic import BaseModel, Field
 
@@ -18,7 +18,17 @@ from archsynth.domain.ontology import (
     RelationPredicate,
     slugify_id,
 )
-from archsynth.plugins.base import LLMProviderPlugin
+from archsynth.domain.skills import SkillContext, SkillSpec
+from archsynth.plugins.base import LLMProviderPlugin, SkillPlugin
+from archsynth.skills.engine import (
+    GroundingStats,
+    build_skill_context,
+    ground_detections,
+    render_skill_prompt,
+    select_skills,
+    skill_output_keys,
+    skill_system_addendum,
+)
 from archsynth.utils.domain_clustering import (
     RepositoryBoundaryMap,
     ServiceBoundaryPacket,
@@ -60,6 +70,9 @@ class ServiceDomainSummary(BaseModel):
     depends_on_services: List[str] = Field(default_factory=list)
     anchor_docs: List[str] = Field(default_factory=list)
     internal_coupling_ratio: float = 1.0
+    active_skills: List[str] = Field(default_factory=list)
+    skill_detections: Dict[str, Any] = Field(default_factory=dict)
+    source_paths: List[str] = Field(default_factory=list)
 
 
 def _safe_parse_json(raw: str) -> Any:
@@ -97,10 +110,45 @@ def _merge_str_lists(base: List[str], extra: Any) -> List[str]:
     return merged[:20]
 
 
+def _packet_skill_context(packet: ServiceBoundaryPacket) -> SkillContext:
+    """Build Stage-0 deterministic trigger context for one service boundary packet."""
+    paths = [d.path for d in packet.digests if d.path]
+    imports = [imp for d in packet.digests for imp in d.imports]
+    techs = [packet.technology] if packet.technology else []
+    chunks = [d.interface_stub for d in packet.digests if d.interface_stub]
+    chunks.extend(d.summary_text for d in packet.digests if d.summary_text)
+    return build_skill_context(paths=paths, imports=imports, technologies=techs, text_chunks=chunks)
+
+
+def _reduce_skill_context(
+    boundary_map: RepositoryBoundaryMap,
+    summaries: Sequence[ServiceDomainSummary],
+) -> SkillContext:
+    """Build Stage-0 deterministic trigger context for Stage-2 cross-service synthesis."""
+    paths = [a.path for a in boundary_map.root_anchors if a.path]
+    imports: List[str] = []
+    techs: List[str] = []
+    chunks: List[str] = [a.summary_text for a in boundary_map.root_anchors if a.summary_text]
+    for packet in boundary_map.services:
+        paths.extend(d.path for d in packet.digests if d.path)
+        imports.extend(imp for d in packet.digests for imp in d.imports)
+        if packet.technology:
+            techs.append(packet.technology)
+    for svc in summaries:
+        chunks.append(svc.core_business_problem)
+        chunks.extend(svc.exposed_apis)
+        chunks.extend(svc.published_events)
+        chunks.extend(svc.subscribed_events)
+        chunks.extend(svc.owned_data_entities)
+    return build_skill_context(paths=paths, imports=imports, technologies=techs, text_chunks=chunks)
+
+
 def run_stage1_map_summaries(
     boundary_map: RepositoryBoundaryMap,
     llm_provider: Optional[LLMProviderPlugin] = None,
     llm_config: Optional[Dict[str, Any]] = None,
+    skills: Sequence[SkillPlugin] = (),
+    disabled_skills: Sequence[str] = (),
 ) -> List[ServiceDomainSummary]:
     """Stage 1 (Map): Summarize each bounded service independently from stripped interfaces & anchors."""
     stage1_cfg = dict(llm_config or {})
@@ -109,15 +157,20 @@ def run_stage1_map_summaries(
 
     summaries: List[ServiceDomainSummary] = []
     for packet in boundary_map.services:
+        selected = select_skills(skills, _packet_skill_context(packet), "map", disabled_skills)
+        extra_keys = skill_output_keys(selected)
         llm_data: Dict[str, Any] = {}
         if llm_provider is not None and packet.digests:
             prompt = (
                 f"Summarize this single microservice boundary into strict JSON:\n\n"
                 f"{packet.render_stage1_context()}"
             )
+            skill_block = render_skill_prompt(selected)
+            if skill_block:
+                prompt = f"{prompt}\n\n{skill_block}"
             raw = llm_provider.complete(
                 prompt=prompt,
-                system_prompt=STAGE1_MAP_SYSTEM_PROMPT,
+                system_prompt=STAGE1_MAP_SYSTEM_PROMPT + skill_system_addendum(extra_keys),
                 config=stage1_cfg,
             )
             parsed = _safe_parse_json(raw)
@@ -127,6 +180,7 @@ def run_stage1_map_summaries(
         problem = str(llm_data.get("core_business_problem") or "").strip() or _default_business_problem(
             packet
         )
+        detections = {k: llm_data[k] for k in extra_keys if k in llm_data}
         summaries.append(
             ServiceDomainSummary(
                 service_id=packet.service_id,
@@ -147,6 +201,9 @@ def run_stage1_map_summaries(
                 depends_on_services=packet.depends_on_services,
                 anchor_docs=packet.anchor_docs,
                 internal_coupling_ratio=packet.internal_coupling_ratio,
+                active_skills=[plugin.name for plugin, _ in selected],
+                skill_detections=detections,
+                source_paths=sorted({d.path for d in packet.digests if d.path}),
             )
         )
     return summaries
@@ -156,14 +213,16 @@ def _populate_ontology_from_stage1(
     ontology: ArchitectureOntology,
     root_system_id: str,
     summaries: Sequence[ServiceDomainSummary],
-) -> None:
+    skill_specs: Sequence[SkillSpec] = (),
+) -> GroundingStats:
     """Materialize clean domain-level services, public APIs, owned data stores, and event links."""
     svc_id_by_name: Dict[str, str] = {}
+    stats = GroundingStats()
 
     for svc in summaries:
         cont_id = slugify_id("cont", svc.service_name)
         svc_id_by_name[svc.service_name.lower()] = cont_id
-        ontology.upsert_entity(
+        cont_entity = ontology.upsert_entity(
             OntologyEntity(
                 id=cont_id,
                 name=svc.service_name,
@@ -181,6 +240,16 @@ def _populate_ontology_from_stage1(
                 confidence=0.94,
             )
         )
+        if svc.skill_detections and skill_specs:
+            stats.merge(
+                ground_detections(
+                    ontology=ontology,
+                    owner=cont_entity,
+                    detections=svc.skill_detections,
+                    specs=skill_specs,
+                    valid_paths=set(svc.source_paths),
+                )
+            )
         ontology.upsert_relation(
             OntologyRelation(
                 id=f"rel-{cont_id}-partof-{root_system_id}",
@@ -313,6 +382,7 @@ def _populate_ontology_from_stage1(
                         provenance=[svc.boundary_path or "root"],
                     )
                 )
+    return stats
 
 
 def _apply_stage2_reduce_json(
@@ -390,6 +460,8 @@ def run_two_stage_map_reduce(
     llm_provider: Optional[LLMProviderPlugin] = None,
     llm_config: Optional[Dict[str, Any]] = None,
     images_base64: Optional[List[Tuple[str, str]]] = None,
+    skills: Sequence[SkillPlugin] = (),
+    disabled_skills: Sequence[str] = (),
 ) -> Dict[str, Any]:
     """Execute full Two-Stage Map-Reduce: Boundary Cluster -> Stage-1 JSON -> Stage-2 Synthesis."""
     boundary_map = cluster_repository_boundaries(project_name, artifacts)
@@ -397,6 +469,8 @@ def run_two_stage_map_reduce(
         boundary_map=boundary_map,
         llm_provider=llm_provider,
         llm_config=llm_config,
+        skills=skills,
+        disabled_skills=disabled_skills,
     )
 
     # Anchor root system purpose from root README / ADRs before Stage 2
@@ -406,7 +480,16 @@ def run_two_stage_map_reduce(
                 ontology.description = anchor.summary_text[:340]
                 break
 
-    _populate_ontology_from_stage1(ontology, root_system_id, stage1_summaries)
+    skill_specs = [plugin.spec for plugin in skills]
+    grounding_stats = _populate_ontology_from_stage1(ontology, root_system_id, stage1_summaries, skill_specs)
+
+    reduce_selected = select_skills(
+        skills,
+        _reduce_skill_context(boundary_map, stage1_summaries),
+        "reduce",
+        disabled_skills,
+    )
+    reduce_keys = skill_output_keys(reduce_selected)
 
     # Stage 2 (Reduce): Feed ONLY Stage-1 JSON summaries + root business anchors (NEVER raw code!)
     if llm_provider is not None and (stage1_summaries or boundary_map.root_anchors or images_base64):
@@ -422,15 +505,33 @@ def run_two_stage_map_reduce(
             "Synthesize the system-wide domain architecture from these Stage-1 service JSON summaries:\n\n"
             + json.dumps(stage2_payload, indent=2)
         )
+        reduce_skill_block = render_skill_prompt(reduce_selected)
+        if reduce_skill_block:
+            stage2_prompt = f"{stage2_prompt}\n\n{reduce_skill_block}"
         raw = llm_provider.complete(
             prompt=stage2_prompt,
-            system_prompt=STAGE2_REDUCE_SYSTEM_PROMPT,
+            system_prompt=STAGE2_REDUCE_SYSTEM_PROMPT + skill_system_addendum(reduce_keys),
             config=llm_config,
             images_base64=images_base64,
         )
         parsed = _safe_parse_json(raw)
         if isinstance(parsed, dict):
             _apply_stage2_reduce_json(ontology, root_system_id, parsed, llm_provider.name)
+            reduce_detections = {k: parsed[k] for k in reduce_keys if k in parsed}
+            root_entity = ontology.entity_map().get(root_system_id)
+            if reduce_detections and root_entity is not None:
+                all_paths: Set[str] = {p for s in stage1_summaries for p in s.source_paths} | {
+                    a.path for a in boundary_map.root_anchors if a.path
+                }
+                grounding_stats.merge(
+                    ground_detections(
+                        ontology=ontology,
+                        owner=root_entity,
+                        detections=reduce_detections,
+                        specs=[plugin.spec for plugin, _ in reduce_selected],
+                        valid_paths=all_paths,
+                    )
+                )
 
     return {
         "pipeline": "two_stage_map_reduce",
@@ -441,4 +542,11 @@ def run_two_stage_map_reduce(
         "service_count": len(stage1_summaries),
         "data_ownership": boundary_map.data_ownership_map,
         "services": [s.model_dump() for s in stage1_summaries],
+        "skills": {
+            "active_map_skills": sorted({sid for s in stage1_summaries for sid in s.active_skills}),
+            "active_reduce_skills": [plugin.name for plugin, _ in reduce_selected],
+            "grounded_detections": grounding_stats.grounded,
+            "rejected_detections": grounding_stats.rejected,
+            "labels": sorted(grounding_stats.labels),
+        },
     }

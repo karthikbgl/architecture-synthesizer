@@ -106,6 +106,8 @@ class ProjectConfig(BaseModel):
     template_id: Optional[str] = None
     telemetry_provider: str = "langfuse"
     telemetry_config: Dict[str, Any] = Field(default_factory=dict)
+    guardrail_provider: str = "native_guardrails"
+    guardrail_config: Dict[str, Any] = Field(default_factory=dict)
     guardrails: LLMGuardrailsConfig = Field(default_factory=LLMGuardrailsConfig)
     diagram_config: DiagramStyleConfig = Field(default_factory=DiagramStyleConfig)
     artifact_storage_provider: str = "local_storage"

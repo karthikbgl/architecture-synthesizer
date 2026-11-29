@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import importlib.metadata
-from typing import Dict, List, TypeVar, cast
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, TypeVar, cast
 
 from archsynth.domain.errors import PluginError
 from archsynth.plugins.base import (
     ArtifactStoragePlugin,
     BasePlugin,
+    GuardrailProviderPlugin,
+    IdentityProviderPlugin,
     LLMProviderPlugin,
     OntologyEvalPlugin,
     OntologyPlugin,
@@ -16,6 +19,7 @@ from archsynth.plugins.base import (
     PluginCategory,
     PluginDescriptor,
     SerializerPlugin,
+    SkillPlugin,
     SourcePlugin,
     TelemetryPlugin,
     WorkflowTemplatePlugin,
@@ -33,6 +37,9 @@ ENTRY_POINT_GROUPS: Dict[PluginCategory, str] = {
     PluginCategory.WORKFLOWS: "archsynth.workflows",
     PluginCategory.TELEMETRY: "archsynth.telemetry",
     PluginCategory.STORAGE: "archsynth.storage",
+    PluginCategory.SKILLS: "archsynth.skills",
+    PluginCategory.GUARDRAILS: "archsynth.guardrails",
+    PluginCategory.IDENTITY: "archsynth.identity",
 }
 
 
@@ -83,6 +90,27 @@ class PluginRegistry:
     def get_storage(self, name: str) -> ArtifactStoragePlugin:
         return cast(ArtifactStoragePlugin, self.get(PluginCategory.STORAGE, name))
 
+    def get_guardrail(self, name: str) -> GuardrailProviderPlugin:
+        return cast(GuardrailProviderPlugin, self.get(PluginCategory.GUARDRAILS, name))
+
+    def list_guardrails(self) -> List[GuardrailProviderPlugin]:
+        """Return all registered guardrail adapters ordered by name."""
+        adapters = [cast(GuardrailProviderPlugin, p) for p in self._store[PluginCategory.GUARDRAILS].values()]
+        return sorted(adapters, key=lambda g: g.name)
+
+    def get_identity(self, name: str) -> IdentityProviderPlugin:
+        return cast(IdentityProviderPlugin, self.get(PluginCategory.IDENTITY, name))
+
+    def list_identities(self) -> List[IdentityProviderPlugin]:
+        """Return all registered RBAC identity/directory adapters ordered by name."""
+        adapters = [cast(IdentityProviderPlugin, p) for p in self._store[PluginCategory.IDENTITY].values()]
+        return sorted(adapters, key=lambda i: i.name)
+
+    def list_skills(self) -> List[SkillPlugin]:
+        """Return all registered skill packs ordered by descending priority."""
+        skills = [cast(SkillPlugin, p) for p in self._store[PluginCategory.SKILLS].values()]
+        return sorted(skills, key=lambda s: (-s.spec.priority, s.name))
+
     def list_descriptors(self, category: PluginCategory | None = None) -> Dict[str, List[PluginDescriptor]]:
         """Export plugin metadata and JSON Schemas grouped by category."""
         categories = [category] if category is not None else list(PluginCategory)
@@ -110,10 +138,19 @@ class PluginRegistry:
         return loaded
 
 
-def build_default_registry(load_external_entry_points: bool = True) -> PluginRegistry:
+def build_default_registry(
+    load_external_entry_points: bool = True,
+    custom_skill_dirs: Optional[Sequence[Path]] = None,
+) -> PluginRegistry:
     """Instantiate registry with all built-in plugins plus optional third-party entry points."""
     from archsynth.plugins.eval.native_eval import NativeOntologyEvalPlugin
     from archsynth.plugins.eval.nvidia_auto_ontology_eval import NvidiaAutoOntologyEvalPlugin
+    from archsynth.plugins.guardrails.llama_guard import LlamaGuardAdapter
+    from archsynth.plugins.guardrails.native import NativeGuardrailsAdapter
+    from archsynth.plugins.guardrails.nemo import NemoGuardrailsAdapter
+    from archsynth.plugins.identity.ldap import LdapDirectoryAdapter
+    from archsynth.plugins.identity.local import LocalDirectoryAdapter
+    from archsynth.plugins.identity.oidc import OidcDirectoryAdapter
     from archsynth.plugins.llm.anthropic import AnthropicLLMProvider
     from archsynth.plugins.llm.gemini import GeminiLLMProvider
     from archsynth.plugins.llm.mock import MockLLMProvider
@@ -143,8 +180,12 @@ def build_default_registry(load_external_entry_points: bool = True) -> PluginReg
     from archsynth.plugins.telemetry.local_plugin import LocalTelemetryPlugin
     from archsynth.plugins.workflows.langchain_engine import LangChainWorkflowPlugin
     from archsynth.plugins.workflows.langgraph_engine import LangGraphWorkflowPlugin
+    from archsynth.skills.loader import discover_skill_plugins
 
     registry = PluginRegistry()
+    skill_plugins = discover_skill_plugins(
+        custom_skill_dirs if custom_skill_dirs is not None else [Path(".archsynth/skills")]
+    )
     built_ins: List[BasePlugin] = [
         # Sources
         ConversationalSourcePlugin(),
@@ -155,8 +196,8 @@ def build_default_registry(load_external_entry_points: bool = True) -> PluginReg
         DocumentSourcePlugin(),
         DiagramSourcePlugin(),
         # Ontology Engines
-        NativeGraphOntologyPlugin(),
-        NvidiaAutoOntologyPlugin(),
+        NativeGraphOntologyPlugin(skills=skill_plugins),
+        NvidiaAutoOntologyPlugin(skills=skill_plugins),
         # Ontology Evaluators
         NativeOntologyEvalPlugin(),
         NvidiaAutoOntologyEvalPlugin(),
@@ -185,6 +226,16 @@ def build_default_registry(load_external_entry_points: bool = True) -> PluginReg
         ConfluenceArtifactStoragePlugin(),
         SharePointArtifactStoragePlugin(),
         S3ArtifactStoragePlugin(),
+        # Pluggable 4-Gate Guardrails Adapters (Native, NVIDIA NeMo, Meta Llama Guard, BYO)
+        NativeGuardrailsAdapter(),
+        NemoGuardrailsAdapter(),
+        LlamaGuardAdapter(),
+        # Pluggable RBAC Identity / Directory Adapters (Local, LDAP/AD, OIDC/Entra/Okta, BYO)
+        LocalDirectoryAdapter(),
+        LdapDirectoryAdapter(),
+        OidcDirectoryAdapter(),
+        # Declarative Skill Packs (Tech Stack, Domain/DDD, Adapters, System Design Patterns)
+        *skill_plugins,
     ]
     for plugin in built_ins:
         registry.register(plugin)

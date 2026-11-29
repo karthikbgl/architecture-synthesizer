@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
-from typing import Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import jwt
 
@@ -16,6 +17,8 @@ from archsynth.domain.errors import (
     ValidationError,
 )
 from archsynth.domain.models import Role, UserRecord
+from archsynth.plugins.base import DirectoryIdentity, PluginDescriptor
+from archsynth.plugins.registry import PluginRegistry
 from archsynth.storage.base import Repository
 from archsynth.utils.crypto import (
     create_access_token,
@@ -26,11 +29,53 @@ from archsynth.utils.crypto import (
 
 
 class AuthService:
-    """Handles user registration, password authentication, JWT lifecycle, and RBAC checks."""
+    """Handles local & directory (LDAP/OIDC/BYO) authentication, JIT provisioning, JWTs, and RBAC."""
 
-    def __init__(self, repo: Repository, settings: Settings) -> None:
+    def __init__(
+        self,
+        repo: Repository,
+        settings: Settings,
+        registry: Optional[PluginRegistry] = None,
+    ) -> None:
         self._repo = repo
         self._settings = settings
+        self._registry = registry
+
+    def ensure_bootstrap_accounts(self) -> None:
+        """Seed development Super User and Architect accounts if not present (skipped in test/prod)."""
+        if self._settings.env != "development":
+            return
+        seeds = [
+            (
+                self._settings.bootstrap_superuser_email,
+                "ArchSynth Super User",
+                self._settings.bootstrap_superuser_password,
+                Role.ADMIN,
+            ),
+            (
+                self._settings.bootstrap_architect_email,
+                "Enterprise Architect",
+                self._settings.bootstrap_architect_password,
+                Role.ARCHITECT,
+            ),
+        ]
+        for email, full_name, password, role in seeds:
+            norm = email.strip().lower()
+            if not norm or not password or self._repo.get_user_by_email(norm) is not None:
+                continue
+            self.register(
+                email=norm,
+                full_name=full_name,
+                password=password,
+                role=role,
+                allow_admin_bootstrap=True,
+            )
+
+    def list_identity_providers(self) -> List[PluginDescriptor]:
+        """Return all registered identity/directory providers for login UI selection."""
+        if self._registry is None:
+            return []
+        return [adapter.describe() for adapter in self._registry.list_identities()]
 
     def register(
         self,
@@ -67,21 +112,66 @@ class AuthService:
         )
         return self._repo.create_user(user, pw_hash)
 
-    def authenticate(self, email: str, password: str) -> Tuple[UserRecord, str]:
-        """Verify credentials and return (UserRecord, signed JWT access token)."""
-        record = self._repo.get_user_by_email(email.strip().lower())
-        if record is None:
-            raise AuthenticationError("Invalid email or password")
-        user, stored_hash = record
-        if not user.is_active or not verify_password(password, stored_hash):
-            raise AuthenticationError("Invalid email or password")
+    def _provision_directory_user(self, identity: DirectoryIdentity) -> UserRecord:
+        """JIT provision or sync an enterprise directory user's RBAC role into local storage."""
+        normalized_email = identity.email.strip().lower()
+        existing = self._repo.get_user_by_email(normalized_email)
+        if existing is not None:
+            user, _ = existing
+            if not user.is_active:
+                raise AuthenticationError("User account is inactive")
+            if user.role != identity.role:
+                updated = self._repo.update_user_role(user.id, identity.role)
+                if updated is not None:
+                    return updated
+            return user
+
+        user = UserRecord(
+            id=f"usr-{uuid.uuid4().hex[:12]}",
+            email=normalized_email,
+            full_name=identity.full_name.strip() or normalized_email,
+            role=identity.role,
+        )
+        # Directory-backed accounts cannot log in with an empty local password.
+        random_secret = secrets.token_urlsafe(32)
+        return self._repo.create_user(user, hash_password(random_secret))
+
+    def authenticate(
+        self,
+        email: str,
+        password: str,
+        provider: Optional[str] = None,
+        provider_config: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[UserRecord, str]:
+        """Verify credentials via Local or Directory adapter (LDAP/OIDC/BYO) and return (User, JWT)."""
+        active_provider = (provider or self._settings.default_identity_provider or "local").strip().lower()
+        extra_claims: Dict[str, Any] = {"auth_provider": active_provider}
+
+        if active_provider == "local":
+            record = self._repo.get_user_by_email(email.strip().lower())
+            if record is None:
+                raise AuthenticationError("Invalid email or password")
+            user, stored_hash = record
+            if not user.is_active or not verify_password(password, stored_hash):
+                raise AuthenticationError("Invalid email or password")
+        else:
+            if self._registry is None:
+                raise AuthenticationError(f"Identity provider {active_provider!r} is not configured")
+            adapter = self._registry.get_identity(active_provider)
+            identity = adapter.authenticate(email, password, config=provider_config)
+            if identity is None:
+                raise AuthenticationError(f"Directory authentication failed for provider {active_provider!r}")
+            user = self._provision_directory_user(identity)
+            extra_claims["groups"] = identity.groups
+
+        extra_claims["email"] = user.email
         token = create_access_token(
             subject=user.id,
             role=user.role.value,
             secret_key=self._settings.jwt_secret_key,
             algorithm=self._settings.jwt_algorithm,
             expire_minutes=self._settings.jwt_expire_minutes,
-            extra_claims={"email": user.email},
+            extra_claims=extra_claims,
         )
         return user, token
 

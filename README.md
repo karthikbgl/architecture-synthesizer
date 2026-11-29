@@ -82,7 +82,7 @@ flowchart TB
 
 ---
 
-## 2. Plug-and-Play Plugin Architecture (30 Built-in Plugins + `entry_points`)
+## 2. Plug-and-Play Plugin Architecture (40 Built-in Plugins + `entry_points`)
 
 Every pipeline stage is decoupled behind typed Abstract Base Classes (`backend/src/archsynth/plugins/base.py`) and registered dynamically via `PluginRegistry`. Third-party Python packages can register custom connectors, LLM providers, ontology engines, evaluators, or output targets using standard `pyproject.toml` `[project.entry-points."archsynth.*"]` groups.
 
@@ -97,7 +97,7 @@ Each plugin exposes a Pydantic v2 JSON Schema (`GET /api/v1/plugins`) consumed d
 | `sources` | `github` | GitHub Repository | Reads source files, manifests, and READMEs from GitHub via REST API. | `owner`, `repo`, `branch`, `api_base_url`, `access_token` |
 | `sources` | `gitlab` | GitLab Repository | Reads source files and architecture specs from GitLab via REST API v4. | `project_path`, `branch`, `api_base_url`, `access_token`, `max_files` |
 | `sources` | `local_folder` | Local Source Folder | Reads source code, IaC, and manifests from a local filesystem directory. | `path`, `max_files`, `max_file_bytes`, `include_extensions` |
-| `ontology` | `native_graph` | Native Semantic Ontology Engine | Zero-dependency 5-stage architecture ontology engine (Discover, Ground, Validate, Query, Learn). | `enable_llm_enrichment`, `auto_link_terms`, `use_boundary_map_reduce` |
+| `ontology` | `native_graph` | Native Semantic Ontology Engine | Zero-dependency 5-stage architecture ontology engine (Discover, Ground, Validate, Query, Learn). | `enable_llm_enrichment`, `auto_link_terms`, `use_boundary_map_reduce`, `disabled_skills` |
 | `ontology` | `nvidia_auto_ontology` | NVIDIA Auto Ontology | Connects to NVIDIA/auto-ontology (check_readiness, ingest/compile, search_terms, check_answerable, ask_question) to ground architecture ontologies against certified definitions. | `base_url`, `api_token`, `enable_llm_enrichment`, `auto_link_terms`, `sync_catalog_on_discover` |
 | `eval` | `native_eval` | Native Ontology Evaluator | Evaluates ontology grounding via dual-arm benchmarks, retrieval metrics, and standalone judge. | `pass_threshold`, `use_llm_judge` |
 | `eval` | `nvidia_auto_ontology_eval` | NVIDIA Auto Ontology Eval | NVIDIA/auto-ontology-eval compatible toolkit: dual-arm control vs. ontology-grounded benchmarking, retrieval evaluation (P@K, R@K, MRR), and standalone CSV/JSON judge re-scorer. | `pass_threshold`, `use_llm_judge`, `eval_workers`, `benchmark_suite` |
@@ -120,6 +120,16 @@ Each plugin exposes a Pydantic v2 JSON Schema (`GET /api/v1/plugins`) consumed d
 | `storage` | `local_storage` | Local Architecture Store (Default) | Stores project blueprints, diagrams, and specs locally under a dedicated project hierarchy decoupled from source repositories. | `root_dir` |
 | `storage` | `s3` | Amazon S3 / Object Storage | Stores project architecture artifacts in S3 or S3-compatible buckets. | `bucket`, `prefix`, `region`, `endpoint_url`, `access_key_id` |
 | `storage` | `sharepoint` | SharePoint Document Library | Stores project architecture artifacts in Microsoft SharePoint via Graph API. | `site_id`, `drive_id`, `folder_path`, `graph_base_url`, `access_token` |
+| `skills` | `adapter-and-integration-patterns` | Adapter & Integration Pattern Detector | adapter skill (map phase) | `enabled` |
+| `skills` | `business-domain-ddd` | Business Domain & DDD Detector | domain skill (map phase) | `enabled` |
+| `skills` | `system-design-patterns` | System Design Pattern Detector | pattern skill (reduce phase) | `enabled` |
+| `skills` | `tech-stack-runtime` | Tech Stack & Runtime Detector | tech skill (map phase) | `enabled` |
+| `guardrails` | `llama_guard` | Meta Llama Guard | Connects ArchSynth's 4-gate pipeline to Meta Llama Guard (via Ollama, vLLM, or OpenAI-compatible inference API) to classify prompt and response safety across MLCommons S1-S14 categories. | `endpoint_url`, `api_key`, `model`, `blocked_categories`, `fallback_to_native` |
+| `guardrails` | `native_guardrails` | Native 4-Gate Guardrails (Built-in) | Zero-dependency 4-gate pipeline: ingestion PII/payload scrubbing & RBAC tagging, input injection/topic blocking, context sanitization & delimiter isolation, and output grounding. | `strict_mode` |
+| `guardrails` | `nemo_guardrails` | NVIDIA NeMo Guardrails | Connects ArchSynth's 4-gate pipeline to NVIDIA NeMo Guardrails (Colang input, retrieval, and output rails via HTTP server or SDK) with graceful fallback to native checks. | `base_url`, `api_token`, `config_id`, `colang_version`, `rails` |
+| `identity` | `ldap` | LDAP / Active Directory | Authenticates users via LDAPS/Active Directory bind and maps `memberOf` directory groups to ArchSynth RBAC roles (Super User / Architect / Viewer). | `server_url`, `base_dn`, `user_dn_template`, `use_ssl`, `email_domain_fallback` |
+| `identity` | `local` | Local Account (Built-in) | Authenticates users stored in ArchSynth's local encrypted database. | _none_ |
+| `identity` | `oidc` | OIDC / Entra ID / Okta | Validates identity provider tokens against an OIDC UserInfo endpoint and maps directory `groups` claims to ArchSynth RBAC roles (Super User / Architect / Viewer). | `issuer_url`, `userinfo_endpoint`, `client_id`, `groups_claim`, `superuser_groups` |
 
 ---
 
@@ -147,7 +157,7 @@ Aligned directly with `NVIDIA/auto-ontology-eval` (`ontology_sql_eval`) across a
 
 ## 4. Access Surfaces: REST API, Full CLI & React UI
 
-### 4.1 Live REST API Reference (46 Endpoints)
+### 4.1 Live REST API Reference (47 Endpoints)
 All `/api/v1/*` project endpoints enforce Bearer JWT authentication (`HS256`/`HS384`/`HS512`) and RBAC roles (`admin`, `architect`, `viewer`).
 
 | Method | Path | Tag | Operation |
@@ -155,6 +165,7 @@ All `/api/v1/*` project endpoints enforce Bearer JWT authentication (`HS256`/`HS
 | `GET` | `/api/v1/auth/audit` | `auth` | List Audit Events |
 | `POST` | `/api/v1/auth/login` | `auth` | Login |
 | `GET` | `/api/v1/auth/me` | `auth` | Me |
+| `GET` | `/api/v1/auth/providers` | `auth` | List Identity Providers |
 | `POST` | `/api/v1/auth/register` | `auth` | Register |
 | `GET` | `/api/v1/auth/users` | `auth` | List Users |
 | `PATCH` | `/api/v1/auth/users/{user_id}/role` | `auth` | Update User Role |

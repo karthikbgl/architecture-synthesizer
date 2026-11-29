@@ -16,12 +16,14 @@ from archsynth.domain.eval_models import (
     RetrievalCase,
     RetrievalReport,
 )
-from archsynth.domain.models import IngestedArtifact
+from archsynth.domain.models import IngestedArtifact, Role
 from archsynth.domain.ontology import (
     ArchitectureOntology,
     OntologyQueryResult,
     OntologyValidationReport,
 )
+from archsynth.domain.skills import SkillContext, SkillMatch, SkillSpec, evaluate_triggers
+from archsynth.utils.guardrails import GateDecision, LLMGuardrailsConfig, RetrievedChunk
 
 
 class PluginCategory(str, Enum):
@@ -36,6 +38,9 @@ class PluginCategory(str, Enum):
     WORKFLOWS = "workflows"
     TELEMETRY = "telemetry"
     STORAGE = "storage"
+    SKILLS = "skills"
+    GUARDRAILS = "guardrails"
+    IDENTITY = "identity"
 
 
 class EmptyConfig(BaseModel):
@@ -251,6 +256,33 @@ class TelemetryPlugin(BasePlugin):
         """Return connectivity and SDK availability metadata."""
 
 
+class SkillConfig(BaseModel):
+    """Per-skill configuration surfaced in the schema-driven plugin catalog."""
+
+    enabled: bool = True
+
+
+class SkillPlugin(BasePlugin):
+    """Declarative skill pack: deterministic triggers + injected detection heuristics & output schema."""
+
+    category = PluginCategory.SKILLS
+    config_model: Type[BaseModel] = SkillConfig
+
+    def __init__(self, spec: SkillSpec) -> None:
+        self.spec = spec
+        self.name = spec.id
+        self.display_name = spec.name
+        self.description = spec.description or f"{spec.category} skill ({spec.phase} phase)"
+
+    def applies_to_phase(self, phase: str) -> bool:
+        """Return True when this skill participates in the requested Map-Reduce phase."""
+        return self.spec.phase == "both" or self.spec.phase == phase
+
+    def matches(self, ctx: SkillContext) -> SkillMatch:
+        """Stage 0: evaluate deterministic triggers (zero LLM tokens)."""
+        return evaluate_triggers(self.spec.id, self.spec.triggers, ctx)
+
+
 class ArtifactStoragePlugin(BasePlugin):
     """Pluggable decoupled storage backend for generated project architecture artifacts."""
 
@@ -267,3 +299,92 @@ class ArtifactStoragePlugin(BasePlugin):
         context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Persist project architecture artifacts outside source code and return location metadata."""
+
+
+class GuardrailProviderPlugin(BasePlugin):
+    """Pluggable 4-Gate Guardrails adapter port (Native, NVIDIA NeMo Guardrails, Meta Llama Guard, BYO)."""
+
+    category = PluginCategory.GUARDRAILS
+
+    @abstractmethod
+    def gate1_ingestion(
+        self,
+        artifacts: Sequence[IngestedArtifact],
+        actor_role: str,
+        cfg: LLMGuardrailsConfig,
+        provider_config: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[List[IngestedArtifact], GateDecision]:
+        """Gate 1 (Ingestion): PII/secret redaction, malicious payload strip, RBAC metadata tagging."""
+
+    @abstractmethod
+    def gate2_input(
+        self,
+        user_query: str,
+        actor_role: str,
+        cfg: LLMGuardrailsConfig,
+        provider_config: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[str, GateDecision]:
+        """Gate 2 (Input): Prompt injection/jailbreak detection, topic & scope check, user RBAC filter."""
+
+    @abstractmethod
+    def gate3_context(
+        self,
+        chunks: Sequence[RetrievedChunk],
+        actor_role: str,
+        cfg: LLMGuardrailsConfig,
+        provider_config: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[str, List[RetrievedChunk], GateDecision]:
+        """Gate 3 (Context): Indirect injection sanitizer, RBAC & confidence filter, delimiter isolation."""
+
+    @abstractmethod
+    def gate4_output(
+        self,
+        reply_text: str,
+        cfg: LLMGuardrailsConfig,
+        grounded_entities: Sequence[str],
+        provider_config: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[str, GateDecision]:
+        """Gate 4 (Output): Grounding/hallucination check, provenance citation, output PII/policy filter."""
+
+    def status(self, provider_config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Return adapter readiness, SDK availability, and remote endpoint status."""
+        return {"provider": self.name, "ready": True}
+
+
+class DirectoryIdentity(BaseModel):
+    """Normalized authenticated user identity and group-mapped RBAC role from any directory."""
+
+    username: str
+    email: str
+    full_name: str
+    role: Role
+    groups: List[str] = []
+    provider: str = "local"
+    external_id: str = ""
+
+
+class IdentityProviderPlugin(BasePlugin):
+    """Pluggable authentication & RBAC directory adapter (Local, LDAP/AD, OIDC/Entra/Okta, BYO)."""
+
+    category = PluginCategory.IDENTITY
+
+    @abstractmethod
+    def authenticate(
+        self,
+        username_or_email: str,
+        password: str,
+        config: Optional[Dict[str, Any]] = None,
+    ) -> Optional[DirectoryIdentity]:
+        """Authenticate against the directory and return DirectoryIdentity with mapped RBAC Role."""
+
+    @abstractmethod
+    def map_groups_to_role(
+        self,
+        groups: Sequence[str],
+        config: Optional[Dict[str, Any]] = None,
+    ) -> Role:
+        """Map directory group DNs/names to the highest-privilege ArchSynth RBAC role."""
+
+    def status(self, config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Return directory connectivity and SDK availability metadata."""
+        return {"provider": self.name, "ready": True}

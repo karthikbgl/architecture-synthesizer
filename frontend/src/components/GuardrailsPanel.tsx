@@ -3,10 +3,15 @@ import type { LLMGuardrailsConfig } from "../types/api";
 
 export const DEFAULT_GUARDRAILS: LLMGuardrailsConfig = {
   enabled: true,
+  enable_ingestion_gate: true,
   enforce_architecture_scope: true,
   block_prompt_injection: true,
   redact_pii_and_secrets: true,
+  enable_context_gate: true,
+  context_confidence_threshold: 0.35,
+  max_context_chars: 6000,
   require_grounding_citations: true,
+  fallback_on_output_fail: true,
   response_format_policy: "structured_concise",
   max_response_chars: 2000,
   blocked_topics: [],
@@ -74,6 +79,29 @@ export const GuardrailsPanel: React.FC<GuardrailsPanelProps> = ({
             disabled={disabled || !cfg.enabled}
           />
           Enforce Architecture Scope
+        </label>
+      </div>
+
+      <div className="grid">
+        <label>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={cfg.enable_ingestion_gate ?? true}
+            onChange={(e) => patch({ enable_ingestion_gate: e.target.checked })}
+            disabled={disabled || !cfg.enabled}
+          />
+          Gate 1: Ingestion Scrubbing &amp; RBAC
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={cfg.enable_context_gate ?? true}
+            onChange={(e) => patch({ enable_context_gate: e.target.checked })}
+            disabled={disabled || !cfg.enabled}
+          />
+          Gate 3: Context Isolation &amp; Sanitizer
         </label>
       </div>
 

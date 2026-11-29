@@ -6,7 +6,7 @@ export interface StoredSession {
 }
 
 export interface StoredUiState {
-  view: "projects" | "templates" | "observability";
+  view: "projects" | "templates" | "observability" | "rbac";
   activeProjectId: string | null;
 }
 
@@ -56,7 +56,9 @@ export function loadUiState(): StoredUiState {
     if (!raw) return { view: "projects", activeProjectId: null };
     const parsed = JSON.parse(raw) as Partial<StoredUiState>;
     const view =
-      parsed.view === "templates" || parsed.view === "observability" ? parsed.view : "projects";
+      parsed.view === "templates" || parsed.view === "observability" || parsed.view === "rbac"
+        ? parsed.view
+        : "projects";
     const activeProjectId =
       typeof parsed.activeProjectId === "string" ? parsed.activeProjectId : null;
     return { view, activeProjectId };

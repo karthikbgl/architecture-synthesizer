@@ -139,4 +139,20 @@ class SourceService:
             art.metadata["read_method"] = infer_read_method(art)
             if allowed_channels is None or channel in allowed_channels:
                 enriched.append(art)
-        return enriched
+
+        # Gate 1 (Ingestion Guardrails): PII/secret redaction, malicious payload strip, RBAC tagging
+        project = self._projects.get_project(actor, project_id, include_secrets=True)
+        guardrail = self._registry.get_guardrail(project.config.guardrail_provider)
+        guarded, gate1 = guardrail.gate1_ingestion(
+            enriched,
+            actor_role=actor.role.value,
+            cfg=project.config.guardrails,
+            provider_config=project.config.guardrail_config,
+        )
+        for art in guarded:
+            art.metadata["guardrail_gate1"] = {
+                "provider": gate1.provider,
+                "action": gate1.action,
+                "redaction_count": len(gate1.redactions),
+            }
+        return guarded

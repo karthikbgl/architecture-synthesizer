@@ -22,7 +22,8 @@ from archsynth.domain.ontology import (
 )
 from archsynth.plugins.analyzers.static_code import analyze_code_artifact
 from archsynth.plugins.analyzers.static_doc import analyze_text_artifact
-from archsynth.plugins.base import LLMProviderPlugin, OntologyPlugin
+from archsynth.plugins.base import LLMProviderPlugin, OntologyPlugin, SkillPlugin
+from archsynth.skills.loader import load_builtin_skills
 from archsynth.utils.map_reduce_pipeline import run_two_stage_map_reduce
 from archsynth.utils.read_profile import build_read_profile, infer_read_method, normalize_read_channel
 
@@ -52,6 +53,10 @@ class NativeOntologyConfig(BaseModel):
             "two-stage Map-Reduce LLM summarization before system synthesis."
         ),
     )
+    disabled_skills: List[str] = Field(
+        default_factory=list,
+        description="Skill IDs to disable during Map-Reduce architectural detection.",
+    )
 
 
 class NativeGraphOntologyPlugin(OntologyPlugin):
@@ -63,6 +68,9 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
         "Zero-dependency 5-stage architecture ontology engine (Discover, Ground, Validate, Query, Learn)."
     )
     config_model: Type[BaseModel] = NativeOntologyConfig
+
+    def __init__(self, skills: Optional[Sequence[SkillPlugin]] = None) -> None:
+        self._skills: List[SkillPlugin] = list(skills) if skills is not None else load_builtin_skills()
 
     def discover(
         self,
@@ -156,6 +164,8 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
                 llm_provider=llm_provider if parsed.enable_llm_enrichment else None,
                 llm_config=llm_config,
                 images_base64=images_for_llm or None,
+                skills=self._skills,
+                disabled_skills=parsed.disabled_skills,
             )
             ontology.metadata["domain_map"] = domain_map
         elif (

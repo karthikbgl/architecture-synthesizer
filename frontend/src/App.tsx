@@ -27,7 +27,7 @@ import {
   saveUiState,
 } from "./utils/session";
 
-type TopView = "projects" | "templates" | "observability";
+type TopView = "projects" | "templates" | "observability" | "rbac";
 
 const DEFAULT_CONFIG: ProjectConfig = {
   output_target: "calm",
@@ -69,6 +69,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
   const [newTemplateId, setNewTemplateId] = useState("tpl-enterprise-calm-langgraph");
   const [newGuardrails, setNewGuardrails] = useState<LLMGuardrailsConfig>(DEFAULT_GUARDRAILS);
   const [newDiagramCfg, setNewDiagramCfg] = useState<DiagramStyleConfig>(DEFAULT_DIAGRAM_CONFIG);
+  const [directoryUsers, setDirectoryUsers] = useState<UserRecord[]>([]);
 
   const api = useMemo(() => new ApiClient(apiBaseUrl, () => token), [apiBaseUrl, token]);
   const activeLlmDesc = useMemo(
@@ -207,13 +208,34 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                 Langfuse Dashboard
               </button>
             </li>
+            {user.role === "admin" ? (
+              <li>
+                <button
+                  type="button"
+                  className={
+                    view === "rbac" && !activeProject
+                      ? "btn-compact"
+                      : "outline secondary btn-compact"
+                  }
+                  onClick={() => {
+                    setActiveProject(null);
+                    setView("rbac");
+                    void api.listUsers().then(setDirectoryUsers).catch(() => {});
+                  }}
+                >
+                  RBAC &amp; Directory
+                </button>
+              </li>
+            ) : null}
           </ul>
           <ul>
             <li>
               <ThemeToggle />
             </li>
             <li>
-              <span className="pill pill-primary">{user.role}</span>
+              <span className="pill pill-primary">
+                {user.role === "admin" ? "Super User" : user.role}
+              </span>
             </li>
             <li>
               <small className="muted">{user.email}</small>
@@ -263,6 +285,59 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
               setView("projects");
             }}
           />
+        ) : view === "rbac" && user.role === "admin" ? (
+          <article>
+            <header className="row-between">
+              <div>
+                <h2 style={{ marginBottom: 0 }}>Super User RBAC &amp; Enterprise Directories</h2>
+                <small className="muted">
+                  Manage local and directory-provisioned users (LDAP / Active Directory / OIDC / BYO).
+                </small>
+              </div>
+              <button
+                type="button"
+                className="outline secondary btn-compact"
+                onClick={() => void api.listUsers().then(setDirectoryUsers).catch(() => {})}
+              >
+                Refresh Users
+              </button>
+            </header>
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                </tr>
+              </thead>
+              <tbody>
+                {directoryUsers.map((u) => (
+                  <tr key={u.id}>
+                    <td>{u.full_name}</td>
+                    <td>{u.email}</td>
+                    <td>
+                      <select
+                        aria-label={`Role for ${u.email}`}
+                        value={u.role}
+                        onChange={(e) => {
+                          const nextRole = e.target.value as UserRecord["role"];
+                          void api.updateUserRole(u.id, nextRole).then((updated) => {
+                            setDirectoryUsers((prev) =>
+                              prev.map((row) => (row.id === updated.id ? updated : row))
+                            );
+                          });
+                        }}
+                      >
+                        <option value="admin">Super User (admin)</option>
+                        <option value="architect">Architect</option>
+                        <option value="viewer">Viewer</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </article>
         ) : view === "observability" ? (
           <LangfuseDashboard api={api} />
         ) : (

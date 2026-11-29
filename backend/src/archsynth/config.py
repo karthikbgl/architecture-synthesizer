@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str = Field(default="HS256", pattern="^(HS256|HS384|HS512)$")
     jwt_expire_minutes: int = Field(default=60, ge=5, le=1440)
     secret_encryption_key: str = Field(default="")
+    default_identity_provider: str = "local"
+    bootstrap_superuser_email: str = "superuser@archsynth.local"
+    bootstrap_superuser_password: str = "SuperUser123!"  # noqa: S105  # nosec B105
+    bootstrap_architect_email: str = "architect@archsynth.local"
+    bootstrap_architect_password: str = "Architect123!"  # noqa: S105  # nosec B105
 
     # Security Controls
     allowed_local_roots: List[str] = Field(default_factory=lambda: ["."])

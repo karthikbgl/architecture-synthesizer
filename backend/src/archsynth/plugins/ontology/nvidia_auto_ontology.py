@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
-from typing import Any, Dict, Optional, Sequence, Type
+from typing import Any, Dict, List, Optional, Sequence, Type
 
 from pydantic import BaseModel, Field
 
@@ -16,7 +16,7 @@ from archsynth.domain.ontology import (
     OntologyValidationReport,
     slugify_id,
 )
-from archsynth.plugins.base import LLMProviderPlugin
+from archsynth.plugins.base import LLMProviderPlugin, SkillPlugin
 from archsynth.plugins.ontology.native_graph import NativeGraphOntologyPlugin
 from archsynth.utils.http import SafeHttpClient
 
@@ -42,6 +42,10 @@ class NvidiaAutoOntologyConfig(BaseModel):
         default=True,
         description="Fall back gracefully to native semantic graph if remote server is unreachable.",
     )
+    disabled_skills: List[str] = Field(
+        default_factory=list,
+        description="Skill IDs to disable during Map-Reduce architectural detection.",
+    )
 
 
 def detect_nvidia_auto_ontology_sdk() -> bool:
@@ -60,7 +64,12 @@ class NvidiaAutoOntologyPlugin(NativeGraphOntologyPlugin):
     )
     config_model: Type[BaseModel] = NvidiaAutoOntologyConfig
 
-    def __init__(self, http_client: Optional[SafeHttpClient] = None) -> None:
+    def __init__(
+        self,
+        http_client: Optional[SafeHttpClient] = None,
+        skills: Optional[Sequence[SkillPlugin]] = None,
+    ) -> None:
+        super().__init__(skills=skills)
         self._http = http_client or SafeHttpClient(
             timeout=30.0,
             allowed_private_hosts=["localhost", "127.0.0.1", "auto-ontology"],
@@ -113,6 +122,7 @@ class NvidiaAutoOntologyPlugin(NativeGraphOntologyPlugin):
             config={
                 "enable_llm_enrichment": cfg.enable_llm_enrichment,
                 "auto_link_terms": cfg.auto_link_terms,
+                "disabled_skills": cfg.disabled_skills,
             },
         )
         ontology.engine = self.name
@@ -135,6 +145,7 @@ class NvidiaAutoOntologyPlugin(NativeGraphOntologyPlugin):
             config={
                 "enable_llm_enrichment": cfg.enable_llm_enrichment,
                 "auto_link_terms": cfg.auto_link_terms,
+                "disabled_skills": cfg.disabled_skills,
             },
         )
         if not cfg.base_url:

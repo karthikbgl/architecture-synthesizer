@@ -6,6 +6,7 @@ import type {
   ObservabilityDashboard,
   OntologyValidationReport,
   PluginCatalog,
+  PluginDescriptor,
   ProjectConfig,
   ProjectRecord,
   ProjectTemplateRecord,
@@ -73,15 +74,40 @@ export class ApiClient {
     });
   }
 
-  login(email: string, password: string): Promise<TokenResponse> {
+  login(
+    email: string,
+    password: string,
+    provider = "local",
+    provider_config?: Record<string, unknown>
+  ): Promise<TokenResponse> {
     return this.request("/api/v1/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        provider,
+        ...(provider_config ? { provider_config } : {}),
+      }),
     });
+  }
+
+  listIdentityProviders(): Promise<PluginDescriptor[]> {
+    return this.request("/api/v1/auth/providers");
   }
 
   me(): Promise<UserRecord> {
     return this.request("/api/v1/auth/me");
+  }
+
+  listUsers(): Promise<UserRecord[]> {
+    return this.request("/api/v1/auth/users");
+  }
+
+  updateUserRole(userId: string, role: Role): Promise<UserRecord> {
+    return this.request(`/api/v1/auth/users/${userId}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    });
   }
 
   // Plugins

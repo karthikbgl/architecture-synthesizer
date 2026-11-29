@@ -39,10 +39,15 @@ export type PluginCatalog = Record<string, PluginDescriptor[]>;
 
 export interface LLMGuardrailsConfig {
   enabled: boolean;
+  enable_ingestion_gate?: boolean;
   enforce_architecture_scope: boolean;
   block_prompt_injection: boolean;
   redact_pii_and_secrets: boolean;
+  enable_context_gate?: boolean;
+  context_confidence_threshold?: number;
+  max_context_chars?: number;
   require_grounding_citations: boolean;
+  fallback_on_output_fail?: boolean;
   response_format_policy: "structured_concise" | "strict_grounded" | "freeform";
   max_response_chars: number;
   blocked_topics: string[];
@@ -91,6 +96,8 @@ export interface ProjectConfig {
   template_id?: string | null;
   telemetry_provider?: string;
   telemetry_config?: Record<string, unknown>;
+  guardrail_provider?: string;
+  guardrail_config?: Record<string, unknown>;
   guardrails?: LLMGuardrailsConfig;
   diagram_config?: DiagramStyleConfig;
   artifact_storage_provider?: string;

@@ -19,8 +19,10 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(..., min_length=5, max_length=255)
+    email: str = Field(..., min_length=3, max_length=255)
     password: str = Field(..., min_length=1, max_length=128)
+    provider: str = Field(default="local", min_length=1, max_length=64)
+    provider_config: Dict[str, Any] = Field(default_factory=dict)
 
 
 class TokenResponse(BaseModel):

@@ -105,6 +105,9 @@ local = "archsynth.plugins.telemetry.local_plugin:LocalTelemetryPlugin"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+archsynth = ["skills/*.md"]
+
 [tool.ruff]
 line-length = 110
 target-version = "py39"
