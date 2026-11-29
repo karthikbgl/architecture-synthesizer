@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 880" width="960" height="880" role="img" aria-label="Life of a Token Parallel Pipeline">
+  <rect x="0" y="0" width="960" height="880" rx="16" fill="#f8fafc" />
+  <defs>
+    <marker id="flow-arrow-green" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#16a34a" />
+    </marker>
+  </defs>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif">
+    <text x="120" y="28" fill="#15803d" font-size="13" font-style="italic">1. Project sources enter and fan out across 6 parallel deterministic parsers (0 LLM tokens)</text>
+    <rect x="330" y="54" width="300" height="38" rx="10" fill="#ffffff" stroke="#64748b" stroke-dasharray="6 4" stroke-width="1.5" />
+    <text x="480" y="78" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="600">Ingest · Normalize · Filter Boilerplate</text>
+    <line x1="480" y1="92" x2="480" y2="124" stroke="#16a34a" stroke-width="2" />
+    <line x1="125" y1="124" x2="835" y2="124" stroke="#16a34a" stroke-width="2" />
+    <text x="500" y="114" fill="#15803d" font-size="12" font-style="italic">parallel fan-out across all 6 stack layers</text>
+    <rect x="44" y="138" width="872" height="160" rx="16" fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="8 4" />
+    <text x="60" y="156" fill="#2563eb" font-size="11.5" font-weight="700">PARALLEL STATIC PARSING (0 LLM TOKENS · RUNS EVEN OFFLINE)</text>
+    <line x1="125" y1="124" x2="125" y2="168" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="61" y="172" width="128" height="92" rx="11" fill="#ffffff" stroke="#3b82f6" stroke-width="2" /><text x="125" y="196" text-anchor="middle" fill="#3b82f6" font-size="12.5" font-weight="700">Front End</text><text x="125" y="216" text-anchor="middle" fill="#334155" font-size="10">package.json</text><text x="125" y="233" text-anchor="middle" fill="#0f172a" font-size="10">↓ App Container</text><text x="125" y="250" text-anchor="middle" fill="#475569" font-size="9.5">Component Tree</text><line x1="125" y1="264" x2="125" y2="322" stroke="#16a34a" stroke-width="1.8" />
+    <line x1="267" y1="124" x2="267" y2="168" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="203" y="172" width="128" height="92" rx="11" fill="#ffffff" stroke="#8b5cf6" stroke-width="2" /><text x="267" y="196" text-anchor="middle" fill="#8b5cf6" font-size="12.5" font-weight="700">Back End</text><text x="267" y="216" text-anchor="middle" fill="#334155" font-size="10">pyproject / go.mod</text><text x="267" y="233" text-anchor="middle" fill="#0f172a" font-size="10">↓ Interface Stubs</text><text x="267" y="250" text-anchor="middle" fill="#475569" font-size="9.5">CFG + Routes</text><line x1="267" y1="264" x2="267" y2="322" stroke="#16a34a" stroke-width="1.8" />
+    <line x1="409" y1="124" x2="409" y2="168" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="345" y="172" width="128" height="92" rx="11" fill="#ffffff" stroke="#f59e0b" stroke-width="2" /><text x="409" y="196" text-anchor="middle" fill="#f59e0b" font-size="12.5" font-weight="700">Database</text><text x="409" y="216" text-anchor="middle" fill="#334155" font-size="10">*.sql / ORM</text><text x="409" y="233" text-anchor="middle" fill="#0f172a" font-size="10">↓ Tables &amp; Columns</text><text x="409" y="250" text-anchor="middle" fill="#475569" font-size="9.5">PK/FK ER Graph</text><line x1="409" y1="264" x2="409" y2="322" stroke="#16a34a" stroke-width="1.8" />
+    <line x1="551" y1="124" x2="551" y2="168" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="487" y="172" width="128" height="92" rx="11" fill="#ffffff" stroke="#ec4899" stroke-width="2" /><text x="551" y="196" text-anchor="middle" fill="#ec4899" font-size="12.5" font-weight="700">Event-Driven</text><text x="551" y="216" text-anchor="middle" fill="#334155" font-size="10">asyncapi / Kafka</text><text x="551" y="233" text-anchor="middle" fill="#0f172a" font-size="10">↓ Topics &amp; Queues</text><text x="551" y="250" text-anchor="middle" fill="#475569" font-size="9.5">publishes_to</text><line x1="551" y1="264" x2="551" y2="322" stroke="#16a34a" stroke-width="1.8" />
+    <line x1="693" y1="124" x2="693" y2="168" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="629" y="172" width="128" height="92" rx="11" fill="#ffffff" stroke="#0ea5e9" stroke-width="2" /><text x="693" y="196" text-anchor="middle" fill="#0ea5e9" font-size="12.5" font-weight="700">Infra &amp; Cloud</text><text x="693" y="216" text-anchor="middle" fill="#334155" font-size="10">Docker / K8s / TF</text><text x="693" y="233" text-anchor="middle" fill="#0f172a" font-size="10">↓ Deployable Units</text><text x="693" y="250" text-anchor="middle" fill="#475569" font-size="9.5">Infra &amp; SDKs</text><line x1="693" y1="264" x2="693" y2="322" stroke="#16a34a" stroke-width="1.8" />
+    <line x1="835" y1="124" x2="835" y2="168" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="771" y="172" width="128" height="92" rx="11" fill="#ffffff" stroke="#10b981" stroke-width="2" /><text x="835" y="196" text-anchor="middle" fill="#10b981" font-size="12.5" font-weight="700">Docs &amp; ADRs</text><text x="835" y="216" text-anchor="middle" fill="#334155" font-size="10">README / OpenAPI</text><text x="835" y="233" text-anchor="middle" fill="#0f172a" font-size="10">↓ Hard Contracts</text><text x="835" y="250" text-anchor="middle" fill="#475569" font-size="9.5">ADR Priors</text><line x1="835" y1="264" x2="835" y2="322" stroke="#16a34a" stroke-width="1.8" />
+    <line x1="125" y1="322" x2="835" y2="322" stroke="#16a34a" stroke-width="2" />
+    <line x1="480" y1="322" x2="480" y2="352" stroke="#16a34a" stroke-width="2" marker-end="url(#flow-arrow-green)" />
+    <rect x="430" y="356" width="100" height="30" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.6" />
+    <text x="480" y="376" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">merge</text>
+    <text x="544" y="368" fill="#15803d" font-size="12" font-style="italic">all 6 parallel tracks converge into one unified</text>
+    <text x="544" y="384" fill="#15803d" font-size="12" font-style="italic">AST Index + FactManifest + DB Schemas + ADR Priors</text>
+    <rect x="96" y="404" width="796" height="346" rx="18" fill="none" stroke="#3b82f6" stroke-width="2" />
+    <path d="M 480 422 L 136 422 L 136 716 L 424 716" fill="none" stroke="#16a34a" stroke-width="2" marker-end="url(#flow-arrow-green)" />
+    <text x="150" y="544" fill="#15803d" font-size="11.5" font-style="italic">← static ground-truth bypass</text>
+    <text x="150" y="560" fill="#15803d" font-size="11.5" font-style="italic">(skips LLM so hard facts</text>
+    <text x="150" y="576" fill="#15803d" font-size="11.5" font-style="italic">can never be hallucinated)</text>
+    <line x1="480" y1="386" x2="480" y2="438" stroke="#16a34a" stroke-width="2" marker-end="url(#flow-arrow-green)" />
+    <rect x="250" y="442" width="460" height="44" rx="10" fill="#ffffff" stroke="#64748b" stroke-dasharray="6 4" stroke-width="1.5" />
+    <text x="480" y="469" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="600">Input Guardrails &amp; Bounded Context Packet</text>
+    <line x1="480" y1="486" x2="480" y2="520" stroke="#16a34a" stroke-width="2" marker-end="url(#flow-arrow-green)" />
+    <text x="496" y="508" fill="#15803d" font-size="12" font-style="italic">only block that spends LLM tokens</text>
+    <rect x="250" y="524" width="460" height="72" rx="14" fill="#ffffff" stroke="#f97316" stroke-width="2.2" />
+    <text x="480" y="551" text-anchor="middle" fill="#ea580c" font-size="14.5" font-weight="700">LLM Synthesis · TOGAF BAITS &amp; Domain Estimation</text>
+    <text x="480" y="573" text-anchor="middle" fill="#334155" font-size="11.5">Domains → Sub-Domains → Services → Microservices + Semantic Tiers</text>
+    <line x1="480" y1="596" x2="480" y2="626" stroke="#16a34a" stroke-width="2" marker-end="url(#flow-arrow-green)" />
+    <rect x="250" y="630" width="460" height="44" rx="10" fill="#ffffff" stroke="#64748b" stroke-dasharray="6 4" stroke-width="1.5" />
+    <text x="480" y="657" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="600">Output Guardrails &amp; Schema Validation</text>
+    <line x1="480" y1="674" x2="480" y2="698" stroke="#16a34a" stroke-width="2" marker-end="url(#flow-arrow-green)" />
+    <rect x="428" y="702" width="104" height="28" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.6" />
+    <text x="480" y="721" text-anchor="middle" fill="#0f172a" font-size="12.5" font-weight="700">reconcile</text>
+    <text x="546" y="714" fill="#15803d" font-size="12" font-style="italic">static ground truth merges back → Confirmed,</text>
+    <text x="546" y="729" fill="#15803d" font-size="12" font-style="italic">Shadow Architecture &amp; Documentation Drift</text>
+    <line x1="480" y1="730" x2="480" y2="778" stroke="#16a34a" stroke-width="2" />
+    <line x1="170" y1="778" x2="790" y2="778" stroke="#16a34a" stroke-width="2" />
+    <line x1="170" y1="778" x2="170" y2="808" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="78" y="812" width="184" height="52" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.8" /><text x="170" y="835" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">2D / 3D Diagrams</text><text x="170" y="852" text-anchor="middle" fill="#475569" font-size="10.5">TOGAF BAITS</text>
+    <line x1="376" y1="778" x2="376" y2="808" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="284" y="812" width="184" height="52" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.8" /><text x="376" y="835" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Domain &amp; Microservice Map</text><text x="376" y="852" text-anchor="middle" fill="#475569" font-size="10.5">LLM + Static</text>
+    <line x1="584" y1="778" x2="584" y2="808" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="492" y="812" width="184" height="52" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.8" /><text x="584" y="835" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">ER Schema &amp; CFG</text><text x="584" y="852" text-anchor="middle" fill="#475569" font-size="10.5">Code Deep Dive</text>
+    <line x1="790" y1="778" x2="790" y2="808" stroke="#16a34a" stroke-width="1.8" marker-end="url(#flow-arrow-green)" /><rect x="698" y="812" width="184" height="52" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.8" /><text x="790" y="835" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Specs &amp; Telemetry</text><text x="790" y="852" text-anchor="middle" fill="#475569" font-size="10.5">CALM · Structurizr · C4</text>
+  </g>
+</svg>

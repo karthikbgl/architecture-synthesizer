@@ -38,6 +38,19 @@ class Repository(Protocol):
 
     def update_user_preferences(self, user_id: str, preferences: UserPreferences) -> Optional[UserRecord]: ...
 
+    def update_user_profile(
+        self,
+        user_id: str,
+        *,
+        email: Optional[str] = None,
+        full_name: Optional[str] = None,
+        role: Optional[Role] = None,
+        is_active: Optional[bool] = None,
+        password_hash: Optional[str] = None,
+    ) -> Optional[UserRecord]: ...
+
+    def delete_user(self, user_id: str) -> bool: ...
+
     # Projects
     def create_project(self, project: ProjectRecord, encrypted_config: str) -> ProjectRecord: ...
 

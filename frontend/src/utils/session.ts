@@ -6,7 +6,7 @@ export interface StoredSession {
 }
 
 export interface StoredUiState {
-  view: "projects" | "templates" | "observability" | "rbac" | "preferences";
+  view: "projects" | "templates" | "observability" | "rbac" | "preferences" | "tutorial";
   activeProjectId: string | null;
 }
 
@@ -59,7 +59,8 @@ export function loadUiState(): StoredUiState {
       parsed.view === "templates" ||
       parsed.view === "observability" ||
       parsed.view === "rbac" ||
-      parsed.view === "preferences"
+      parsed.view === "preferences" ||
+      parsed.view === "tutorial"
         ? parsed.view
         : "projects";
     const activeProjectId =

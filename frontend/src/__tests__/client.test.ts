@@ -63,6 +63,11 @@ describe("ApiClient", () => {
       eval_config: {},
     });
     await client.listSources("p1");
+    await client.getSystemSettings();
+    await client.updateSystemSettings({ local_mode: false, require_llm_connectivity_check: true });
+    await client.testLlmConnection("mock", {});
+    await client.adminUpdateUser("u1", { email: "new@test.io", is_active: false });
+    await client.adminDeleteUser("u1");
     await client.attachSource("p1", "local_folder", "repo", { path: "." });
     await client.updateSource("p1", "s1", { label: "repo2", config: { path: "." } });
     await client.uploadSourceFile("p1", new File(["hi"], "arch.md"), "cap");
@@ -104,6 +109,6 @@ describe("ApiClient", () => {
     await client.getObservabilityDashboard("p1");
     await client.listTraces("p1");
 
-    expect(fetchMock).toHaveBeenCalledTimes(31);
+    expect(fetchMock).toHaveBeenCalledTimes(36);
   });
 });

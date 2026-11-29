@@ -69,6 +69,43 @@ class UserSqlRepository:
             session.refresh(row)
             return self._to_record(row)
 
+    def update_profile(
+        self,
+        user_id: str,
+        *,
+        email: Optional[str] = None,
+        full_name: Optional[str] = None,
+        role: Optional[Role] = None,
+        is_active: Optional[bool] = None,
+        password_hash: Optional[str] = None,
+    ) -> Optional[UserRecord]:
+        with self._sessions() as session:
+            row = session.get(UserORM, user_id)
+            if row is None:
+                return None
+            if email is not None:
+                row.email = email.lower()
+            if full_name is not None:
+                row.full_name = full_name
+            if role is not None:
+                row.role = role.value
+            if is_active is not None:
+                row.is_active = is_active
+            if password_hash is not None:
+                row.password_hash = password_hash
+            session.commit()
+            session.refresh(row)
+            return self._to_record(row)
+
+    def delete(self, user_id: str) -> bool:
+        with self._sessions() as session:
+            row = session.get(UserORM, user_id)
+            if row is None:
+                return False
+            session.delete(row)
+            session.commit()
+            return True
+
     @staticmethod
     def _to_record(row: UserORM) -> UserRecord:
         raw_prefs = getattr(row, "preferences_json", "{}") or "{}"

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { buildRouteHash, parseRouteHash } from "../utils/router";
 import { clearSession, loadSession, loadUiState, saveSession, saveUiState } from "../utils/session";
 
 function mockJson(body: unknown, status = 200): Response {
@@ -16,6 +17,7 @@ describe("ArchSynth End-to-End UI Flow", () => {
     vi.unstubAllGlobals();
     window.localStorage.clear();
     window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
   });
 
   it("authenticates, creates project, chats, configures sources, runs ontology & NVIDIA eval, and synthesizes", async () => {
@@ -640,6 +642,19 @@ describe("ArchSynth End-to-End UI Flow", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Observability" })[0]);
     await waitFor(() => expect(screen.getByText("Total Traces")).toBeInTheDocument());
+    expect(screen.getByText(/Overall Telemetry by Project/i)).toBeInTheDocument();
+
+    // Top-right Tutorial ("Life of a Token") walkthrough
+    await user.click(screen.getByRole("button", { name: "Tutorial" }));
+    expect(window.location.hash).toBe("#/tutorial");
+    expect(screen.getByText(/Life of a Token · Architecture Pipeline Guide/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Database" }));
+    expect(screen.getAllByText(/SQL DDL migrations/i).length).toBeGreaterThanOrEqual(1);
+    await user.click(screen.getByRole("button", { name: "Event-Driven" }));
+    expect(screen.getByText(/AsyncAPI specs/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /2\. Deterministic Static Parsing/i }));
+    await user.click(screen.getByRole("button", { name: "All 6 Stages" }));
+    await user.click(screen.getByRole("button", { name: /Back to Projects/i }));
 
     // Back to Projects and Sign Out
     await user.click(screen.getByRole("button", { name: "Projects" }));
@@ -702,6 +717,9 @@ describe("ArchSynth End-to-End UI Flow", () => {
         if (url.endsWith("/auth/me")) return mockJson(savedUser);
         if (url.endsWith("/plugins")) return mockJson({ sources: [], outputs: [], serializers: [], llm: [], ontology: [], eval: [], telemetry: [] });
         if (url.endsWith("/projects")) return mockJson([savedProject]);
+        if (url.endsWith("/auth/settings")) {
+          return mockJson({ local_mode: true, require_llm_connectivity_check: true });
+        }
         if (url.endsWith("/templates")) return mockJson([]);
         if (url.endsWith("/chat")) return mockJson([]);
         if (url.endsWith("/sources")) return mockJson([]);
@@ -715,8 +733,10 @@ describe("ArchSynth End-to-End UI Flow", () => {
     const user = userEvent.setup();
     const { unmount } = render(<App />);
     await waitFor(() => expect(screen.getByText("Persisted Platform")).toBeInTheDocument());
-    // Non-admin architects cannot see Super Admin Config; Specs & Export shows clean empty state
+    // Non-admin architects cannot see Super Admin Config or overall Observability; Specs & Export shows clean empty state
     expect(screen.queryByRole("button", { name: "Config" })).not.toBeInTheDocument();
+    // Only the per-project Observability step exists in the workspace; no top-level global Observability tab
+    expect(screen.getAllByRole("button", { name: "Observability" })).toHaveLength(1);
     await waitFor(() => expect(screen.getByText("Conversational Architecture Studio")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Specs & Export" }));
     expect(screen.getByText(/No specification generated yet/i)).toBeInTheDocument();
@@ -806,6 +826,23 @@ describe("ArchSynth End-to-End UI Flow", () => {
         if (url.includes("/auth/users/usr-arch/role") && method === "PATCH") {
           return mockJson({ ...architectUser, role: "admin" });
         }
+        if (url.endsWith("/auth/users/usr-arch") && method === "PATCH") {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          if (body.email === "duplicate@archsynth.local") {
+            return new Response(JSON.stringify({ detail: "Email already in use" }), {
+              status: 400,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          return mockJson({
+            ...architectUser,
+            email: body.email ?? architectUser.email,
+            is_active: body.is_active ?? architectUser.is_active,
+          });
+        }
+        if (url.endsWith("/auth/users/usr-arch") && method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
         if (url.endsWith("/plugins")) return mockJson({ sources: [], outputs: [], serializers: [], llm: [], ontology: [], eval: [], telemetry: [] });
         if (url.endsWith("/projects") && method === "GET") {
           return mockJson([
@@ -830,6 +867,12 @@ describe("ArchSynth End-to-End UI Flow", () => {
         if (url.endsWith("/projects/prj-del") && method === "DELETE") {
           return new Response(null, { status: 204 });
         }
+        if (url.endsWith("/auth/settings") && method === "GET") {
+          return mockJson({ local_mode: true, require_llm_connectivity_check: true });
+        }
+        if (url.endsWith("/auth/settings") && method === "PATCH") {
+          return mockJson(JSON.parse(String(init?.body ?? "{}")));
+        }
         if (url.endsWith("/templates")) return mockJson([]);
         return mockJson({});
       })
@@ -848,8 +891,38 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getByRole("button", { name: "Delete Legacy Billing" }));
     await waitFor(() => expect(screen.queryByText("Legacy Billing")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: /Super Admin/i }));
+    await waitFor(() => expect(screen.getByLabelText("Local Mode")).toBeInTheDocument());
+    await user.click(screen.getByLabelText("Local Mode"));
+    expect(screen.getByText(/Local Mode: OFF · API Key Required/i)).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Local Mode"));
+    expect(screen.getByLabelText("Default Ontology Engine")).toHaveValue("nvidia_auto_ontology");
+    await user.selectOptions(screen.getByLabelText("Default Ontology Engine"), "native_graph");
+    expect(screen.getByLabelText("Default Ontology Engine")).toHaveValue("native_graph");
+    await user.click(screen.getByLabelText("LLM Enrichment"));
     await waitFor(() => expect(screen.getByText("Enterprise Architect")).toBeInTheDocument());
     await user.selectOptions(screen.getByLabelText("Role for architect@archsynth.local"), "admin");
+    await user.click(screen.getByLabelText("Toggle active status for architect@archsynth.local"));
+    await waitFor(() => expect(screen.getByText(/marked inactive/i)).toBeInTheDocument());
+    await user.click(screen.getByLabelText("Toggle active status for architect@archsynth.local"));
+    await waitFor(() => expect(screen.getByText(/marked active/i)).toBeInTheDocument());
+    await user.click(screen.getByLabelText("Edit profile for architect@archsynth.local"));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByLabelText("Edit profile for architect@archsynth.local"));
+    const emailInput = screen.getByLabelText("Edit email for architect@archsynth.local");
+    await user.clear(emailInput);
+    await user.type(emailInput, "duplicate@archsynth.local");
+    await user.click(screen.getByRole("button", { name: "Save Profile" }));
+    await waitFor(() => expect(screen.getByText(/Email already in use/i)).toBeInTheDocument());
+    await user.clear(emailInput);
+    await user.type(emailInput, "lead@archsynth.local");
+    await user.type(
+      screen.getByLabelText("Set password for architect@archsynth.local"),
+      "NewSecurePass123!"
+    );
+    await user.click(screen.getByRole("button", { name: "Save Profile" }));
+    await waitFor(() => expect(screen.getByText(/Updated profile for lead@archsynth.local/i)).toBeInTheDocument());
+    await user.click(screen.getByLabelText("Delete profile for lead@archsynth.local"));
+    await waitFor(() => expect(screen.getByText(/Deleted profile for lead@archsynth.local/i)).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Refresh Users" }));
     await user.click(screen.getByRole("button", { name: "Preferences" }));
     await waitFor(() => expect(screen.getByLabelText("Default Architecture Persona")).toBeInTheDocument());
@@ -863,5 +936,45 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getByLabelText("Show Right Chat Assistant Dock by default"));
     await user.click(screen.getByRole("button", { name: "Save Preferences" }));
     await waitFor(() => expect(screen.getByText(/personal preferences have been saved/i)).toBeInTheDocument());
+    expect(window.location.hash).toBe("#/preferences");
+  });
+
+  it("maps every page, workspace step, and BAITS lens to a unique bookmarkable hash URL", () => {
+    expect(buildRouteHash({ view: "projects", projectId: null })).toBe("#/projects");
+    expect(buildRouteHash({ view: "templates", projectId: null })).toBe("#/templates");
+    expect(buildRouteHash({ view: "observability", projectId: null })).toBe("#/observability");
+    expect(buildRouteHash({ view: "preferences", projectId: null })).toBe("#/preferences");
+    expect(buildRouteHash({ view: "rbac", projectId: null })).toBe("#/admin");
+    expect(buildRouteHash({ view: "tutorial", projectId: null })).toBe("#/tutorial");
+    expect(buildRouteHash({ view: "projects", projectId: "prj-1", step: "exports" })).toBe(
+      "#/projects/prj-1/exports"
+    );
+    expect(
+      buildRouteHash({
+        view: "projects",
+        projectId: "prj-1",
+        step: "synthesize",
+        lens: "database_architect",
+      })
+    ).toBe("#/projects/prj-1/lens/database_architect");
+    expect(parseRouteHash("#/projects/prj-1/lens/database_architect")).toEqual({
+      view: "projects",
+      projectId: "prj-1",
+      step: "synthesize",
+      lens: "database_architect",
+    });
+    expect(parseRouteHash("#/templates")).toEqual({ view: "templates", projectId: null });
+    expect(parseRouteHash("#/observability")).toEqual({ view: "observability", projectId: null });
+    expect(parseRouteHash("#/preferences")).toEqual({ view: "preferences", projectId: null });
+    expect(parseRouteHash("#/admin")).toEqual({ view: "rbac", projectId: null });
+    expect(parseRouteHash("#/tutorial")).toEqual({ view: "tutorial", projectId: null });
+    expect(parseRouteHash("#/projects")).toEqual({ view: "projects", projectId: null });
+    expect(parseRouteHash("#/projects/prj-1/ontology")).toEqual({
+      view: "projects",
+      projectId: "prj-1",
+      step: "ontology",
+    });
+    expect(parseRouteHash("#/unknown")).toBeNull();
+    expect(parseRouteHash("")).toBeNull();
   });
 });

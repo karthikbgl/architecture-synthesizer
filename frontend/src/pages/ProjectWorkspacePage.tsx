@@ -30,8 +30,7 @@ import type {
   UserPreferences,
 } from "../types/api";
 import { buildSchemaDefaults } from "../utils/format";
-
-type WorkspaceStep = "config" | "sources" | "ontology" | "synthesize" | "exports" | "observability";
+import type { WorkspaceStep } from "../utils/router";
 
 const ALL_READ_CHANNELS: Array<{ key: ReadChannel; label: string }> = [
   { key: "code", label: "Code" },
@@ -96,6 +95,10 @@ interface ProjectWorkspaceProps {
   templates: ProjectTemplateRecord[];
   editable: boolean;
   isSuperAdmin?: boolean;
+  localMode?: boolean;
+  initialStep?: WorkspaceStep;
+  initialLens?: ArchitectureLensId;
+  onRouteChange?: (step: WorkspaceStep, lens: ArchitectureLensId) => void;
   userPreferences?: UserPreferences;
   onProjectUpdated: (proj: ProjectRecord) => void;
   onBack: () => void;
@@ -108,11 +111,15 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
   templates,
   editable,
   isSuperAdmin = false,
+  localMode = true,
+  initialStep = "sources",
+  initialLens,
+  onRouteChange,
   userPreferences,
   onProjectUpdated,
   onBack,
 }) => {
-  const [step, setStep] = useState<WorkspaceStep>("sources");
+  const [step, setStep] = useState<WorkspaceStep>(initialStep);
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [sources, setSources] = useState<SourceRecord[]>([]);
@@ -129,8 +136,12 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
   const [runs, setRuns] = useState<SynthesisRunRecord[]>([]);
   const [runsLoaded, setRunsLoaded] = useState(false);
   const [selectedLens, setSelectedLens] = useState<ArchitectureLensId>(
-    userPreferences?.default_lens ?? "solution_architect"
+    initialLens ?? userPreferences?.default_lens ?? "solution_architect"
   );
+
+  useEffect(() => {
+    onRouteChange?.(step, selectedLens);
+  }, [step, selectedLens, onRouteChange]);
   const [showAllRuns, setShowAllRuns] = useState(false);
   const [showChatDock, setShowChatDock] = useState<boolean>(
     userPreferences?.show_chat_dock_by_default ?? true
@@ -1272,11 +1283,42 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                   </details>
                 ) : null}
 
+                {!localMode ? (
+                  <div className="notice" style={{ marginBottom: "0.75rem" }}>
+                    <strong>Local Mode is OFF:</strong> A live LLM provider with a valid API key and
+                    verified connectivity is required to save configuration. Static code/doc parsing
+                    still works even if the LLM is unreachable.
+                  </div>
+                ) : null}
+
                 {editable ? (
                   <div className="row-between">
-                    <button type="submit" className="btn-compact">
-                      Save Project Configuration
-                    </button>
+                    <div className="row-gap">
+                      <button type="submit" className="btn-compact">
+                        Save Project Configuration
+                      </button>
+                      <button
+                        type="button"
+                        className="outline secondary btn-compact"
+                        onClick={async () => {
+                          setErrorMsg(null);
+                          setNotice(null);
+                          try {
+                            const res = await api.testLlmConnection(
+                              draftConfig.llm_provider,
+                              draftConfig.llm_config
+                            );
+                            setNotice(res.message);
+                          } catch (err) {
+                            setErrorMsg(
+                              err instanceof Error ? err.message : "LLM connectivity check failed"
+                            );
+                          }
+                        }}
+                      >
+                        Test LLM Connection
+                      </button>
+                    </div>
                     <button
                       type="button"
                       className="outline btn-compact"

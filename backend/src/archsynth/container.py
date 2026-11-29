@@ -115,6 +115,7 @@ def build_container(
         registry=plugin_registry,
         project_service=project_svc,
         ingestion_service=ingestion_svc,
+        plugin_service=plugin_svc,
     )
     eval_svc = EvalService(
         repo=repo,

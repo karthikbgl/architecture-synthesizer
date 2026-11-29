@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, status
 
 from archsynth.api.deps import get_container, get_current_user
-from archsynth.api.schemas import LoginRequest, RegisterRequest, TokenResponse, UpdateRoleRequest
+from archsynth.api.schemas import (
+    AdminUpdateUserRequest,
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UpdateRoleRequest,
+)
 from archsynth.container import AppContainer
-from archsynth.domain.models import Role, UserPreferences, UserRecord
+from archsynth.domain.models import Role, SystemRuntimeSettings, UserPreferences, UserRecord
 from archsynth.plugins.base import PluginDescriptor
 from archsynth.services.audit_service import AuditEvent
 from archsynth.services.auth_service import AuthService
@@ -91,6 +97,35 @@ def update_user_role(
     return container.auth.update_role(current_user, user_id, payload.role)
 
 
+@router.patch("/users/{user_id}", response_model=UserRecord)
+def admin_update_user(
+    user_id: str,
+    payload: AdminUpdateUserRequest,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> UserRecord:
+    """Super-Admin endpoint to edit user email, name, role, active status, or reset password."""
+    return container.auth.admin_update_user(
+        current_user,
+        user_id,
+        email=payload.email,
+        full_name=payload.full_name,
+        role=payload.role,
+        is_active=payload.is_active,
+        new_password=payload.password,
+    )
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def admin_delete_user(
+    user_id: str,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> None:
+    """Super-Admin endpoint to delete a user profile."""
+    container.auth.admin_delete_user(current_user, user_id)
+
+
 @router.get("/audit", response_model=List[AuditEvent])
 def list_audit_events(
     limit: int = 50,
@@ -99,3 +134,38 @@ def list_audit_events(
 ) -> List[AuditEvent]:
     AuthService.require_roles(current_user, [Role.ADMIN])
     return container.audit.recent_events(limit=limit)
+
+
+@router.get("/settings", response_model=SystemRuntimeSettings)
+def get_system_settings(
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> SystemRuntimeSettings:
+    """Return runtime system settings (e.g., whether Local Mode is enabled)."""
+    _ = current_user
+    return container.plugins.get_system_settings()
+
+
+@router.patch("/settings", response_model=SystemRuntimeSettings)
+def update_system_settings(
+    payload: SystemRuntimeSettings,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> SystemRuntimeSettings:
+    """Super-Admin-only toggle for Local Mode and LLM connectivity enforcement."""
+    AuthService.require_roles(current_user, [Role.ADMIN])
+    return container.plugins.update_system_settings(payload)
+
+
+@router.post("/settings/test-llm")
+def verify_llm_connectivity(
+    payload: Dict[str, Any],
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> Dict[str, Any]:
+    """Verify API key and connectivity to the configured LLM provider."""
+    AuthService.require_roles(current_user, [Role.ADMIN])
+    provider = str(payload.get("llm_provider") or "mock")
+    raw_cfg = payload.get("llm_config")
+    llm_cfg: Dict[str, Any] = dict(raw_cfg) if isinstance(raw_cfg, dict) else {}
+    return container.plugins.test_llm_connection(provider, llm_cfg)

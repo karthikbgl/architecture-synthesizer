@@ -11,6 +11,20 @@ export interface UserPreferences {
   show_chat_dock_by_default: boolean;
 }
 
+export interface OntologyRulesConfig {
+  enable_llm_enrichment: boolean;
+  auto_link_terms: boolean;
+  use_map_reduce: boolean;
+  min_confidence: number;
+}
+
+export interface SystemRuntimeSettings {
+  local_mode: boolean;
+  require_llm_connectivity_check: boolean;
+  default_ontology_engine?: "nvidia_auto_ontology" | "native_graph";
+  ontology_rules?: OntologyRulesConfig;
+}
+
 export interface UserRecord {
   id: string;
   email: string;

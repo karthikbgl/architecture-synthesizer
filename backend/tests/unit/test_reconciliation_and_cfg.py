@@ -476,3 +476,102 @@ def test_classify_architecture_lenses_static_and_llm() -> None:
 
     fallback_report = classify_architecture_lenses(ont, llm_provider=BrokenLLM())  # type: ignore[arg-type]
     assert fallback_report["classified_by"] == "static_heuristic"
+
+
+def test_super_admin_local_mode_enforcement_and_llm_connectivity() -> None:
+    import pytest
+
+    from archsynth.domain.errors import ValidationError
+    from archsynth.domain.models import ProjectConfig, SystemRuntimeSettings
+    from archsynth.plugins.registry import build_default_registry
+    from archsynth.services.plugin_service import PluginCatalogService
+
+    registry = build_default_registry(load_external_entry_points=False)
+    svc = PluginCatalogService(registry=registry)
+
+    # Local mode ON by default: mock LLM is allowed; default ontology engine is NVIDIA Auto-Ontology
+    assert svc.get_system_settings().local_mode is True
+    assert svc.get_system_settings().default_ontology_engine == "nvidia_auto_ontology"
+    assert ProjectConfig().ontology_engine == "nvidia_auto_ontology"
+    assert svc.test_llm_connection("mock", {})["ok"] is True
+
+    # Super Admin can switch ontology engine to native_graph and tune ontology_rules
+    updated_sys = svc.update_system_settings(
+        SystemRuntimeSettings(local_mode=True, default_ontology_engine="native_graph")
+    )
+    assert updated_sys.default_ontology_engine == "native_graph"
+    assert svc.ontology_override_active is True
+
+    # Turn Local Mode OFF: mock LLM is blocked, missing API key is blocked
+    svc.update_system_settings(SystemRuntimeSettings(local_mode=False))
+    with pytest.raises(ValidationError, match="Local mode is disabled"):
+        svc.validate_project_config(ProjectConfig(llm_provider="mock"))
+    with pytest.raises(ValidationError, match="API key is required"):
+        svc.validate_project_config(ProjectConfig(llm_provider="openai", llm_config={}))
+
+    # Unreachable LLM blocks saving configuration with clear message
+    class FailingLLM:
+        name = "openai"
+
+        def validate_config(self, cfg: dict[str, object]) -> object:
+            return SystemRuntimeSettings()
+
+        def complete(self, prompt: str, system_prompt: str = "", config: object = None) -> str:
+            raise RuntimeError("Connection refused")
+
+    orig_get_llm = registry.get_llm
+    registry.get_llm = lambda _name: FailingLLM()  # type: ignore[method-assign,assignment,return-value]
+    try:
+        with pytest.raises(ValidationError, match="Unable to connect to LLM provider"):
+            svc.validate_project_config(
+                ProjectConfig(llm_provider="openai", llm_config={"api_key": "sk-test"})
+            )
+    finally:
+        registry.get_llm = orig_get_llm  # type: ignore[method-assign]
+
+
+def test_super_admin_user_profile_management_update_deactivate_password_and_delete(tmp_path: object) -> None:
+    from pathlib import Path
+
+    import pytest
+
+    from archsynth.config import Settings
+    from archsynth.container import build_container
+    from archsynth.domain.errors import AuthenticationError, ValidationError
+    from archsynth.domain.models import Role
+
+    db_path = Path(str(tmp_path)) / "admin_users.db"
+    container = build_container(Settings(database_url=f"sqlite:///{db_path}"))
+    admin = container.auth.register(
+        "super@test.io", "Super Admin", "SuperPass123!", Role.ADMIN, allow_admin_bootstrap=True
+    )
+    member = container.auth.register("dev@test.io", "Dev User", "InitialPass123!", Role.ARCHITECT)
+
+    # Edit email and reset password, then verify login with new credentials
+    updated = container.auth.admin_update_user(
+        admin,
+        member.id,
+        email="dev.renamed@test.io",
+        full_name="Dev Renamed",
+        new_password="ResetPassword999!",
+    )
+    assert updated.email == "dev.renamed@test.io"
+    assert updated.full_name == "Dev Renamed"
+    authed_user, _ = container.auth.authenticate("dev.renamed@test.io", "ResetPassword999!")
+    assert authed_user.id == member.id
+
+    # Mark inactive -> login is rejected
+    inactive = container.auth.admin_update_user(admin, member.id, is_active=False)
+    assert inactive.is_active is False
+    with pytest.raises(AuthenticationError):
+        container.auth.authenticate("dev.renamed@test.io", "ResetPassword999!")
+
+    # Admin cannot deactivate or delete own account
+    with pytest.raises(ValidationError, match="cannot deactivate"):
+        container.auth.admin_update_user(admin, admin.id, is_active=False)
+    with pytest.raises(ValidationError, match="cannot delete"):
+        container.auth.admin_delete_user(admin, admin.id)
+
+    # Delete user profile
+    container.auth.admin_delete_user(admin, member.id)
+    assert all(u.id != member.id for u in container.auth.list_users(admin))

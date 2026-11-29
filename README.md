@@ -109,26 +109,27 @@ Supports four deterministic and LLM-assisted evaluation workflows:
 - **Standalone Judge / Re-Scorer** (`POST /api/v1/projects/{id}/eval/judge`, `archsynth eval judge-csv <file.csv>`): Deterministic execution/token-F1 + optional LLM judge scoring CSV/JSON evaluation outputs with zero database dependency.
 - **Skill Pack Benchmark** (`evaluate_skill_pack`): Measures Precision, Recall, F1, and F1 lift of detected patterns, adapters, and domains with vs. without declarative Skill Packs enabled.
 
-### How Information Is Parsed & Reconciled (4-Stage Hybrid Static + LLM Pipeline)
+### How Information Is Parsed and Reconciled (Life of a Token)
 
-ArchSynth combines **deterministic static parsing** (for verifiable ground truth) with **evidence-grounded LLM synthesis** (for business intent, design patterns, and deep dives):
+![Life of a Token — Parallel Static Parsing, LLM Synthesis, and Drift Reconciliation](./docs/life-of-a-token.svg)
 
-1. **Stage 1 — Deterministic Fact Extraction, AST/CFG & Two-Track Documentation**:
-   - **Recursive Code Hierarchy & AST Compression** (`hierarchy_builder.py`, `extract_interfaces.py`, `treesitter_networkx_analyzer.py`): Parses single-repo, monorepo (`frontend/` + `backend/`, `services/*`, `apps/*`, `packages/*`), and multi-repo sources into `System → Containers & Services → Folders → Components & Modules → APIs & Interfaces` (OpenAPI 3.1 endpoints + classes/methods/functions). Compresses raw source into stripped AST interface stubs (~80–90% token reduction) and builds a Tree-sitter + NetworkX call/import centrality graph.
-   - **Deterministic Fact Manifest** (`fact_manifest.py`): Scans `package.json`, `pyproject.toml`, `requirements.txt`, `go.mod`, `docker-compose.yml`, Terraform `.tf`, and code imports to produce a verified inventory of frameworks, commercial SDKs (Stripe, Twilio, Auth0, Redis, Kafka, etc.), infrastructure services, and exact `file:line` pattern tags (`resilience`, `plugin_loader`, `outbound_http`, `event_bus`).
-   - **Control Flow Graph (CFG) Engine** (`cfg_builder.py`): Builds intra-procedural basic-block CFGs (`if/else`, `for/while`, `try/except/finally`, `return`, `raise`) via Python `ast` and polyglot walkers, computing cyclomatic complexity, branch/loop/exception counts, I/O-inside-loop (N+1) warnings, and ready-to-render Mermaid `flowchart TD` diagrams.
-   - **Two-Track Documentation Parser** (`doc_contract_parser.py`):
-     - *Track A — Hard Contracts*: Deterministically parses `openapi.yaml/json`, `asyncapi.yaml`, `.proto`, `.graphql`, and embedded Mermaid/PlantUML diagrams (`A --> B`) into typed entities and edges tagged with `doc_evidence`.
-     - *Track B — Prose Intent & ADRs*: Filters boilerplate (`CHANGELOG.md`, `LICENSE`, `CONTRIBUTING.md`), chunks Markdown by `#`/`##` headings, extracts Architecture Decision Records (`docs/adr/*.md`: Context, Decision, Consequences), and flags docs untouched for >12 months relative to code as `potentially_stale`.
-2. **Stage 2 — Bidirectional Map-Reduce LLM Synthesis** (`map_reduce_pipeline.py`):
-   - Anchors Stage-1 Map and Stage-2 Reduce passes with root README + ADR priors, `FactManifest` tags, and stripped AST stubs (never raw function bodies).
-   - Emits dual-provenance citations (`code_evidence` + `doc_evidence`) and resolves cryptic folder names into human-readable business domains.
-3. **Stage 3 — Cross-Layer Stitching & Zero-Hallucination Guardrails** (`drift_reconciler.py`):
-   - Stitches outbound Frontend HTTP calls (`fetch`/`axios`) directly to matching Backend route handlers.
-   - Verifies LLM-cited `code_evidence` paths against `FactManifest.verified_files`, automatically downgrading unverified claims.
-4. **Stage 4 — Deterministic Architecture Drift Detection & On-Demand Deep Dive**:
-   - Diffs `code_evidence` vs. `doc_evidence` to surface **Confirmed Architecture** (`code + docs`), **Shadow Architecture / Undocumented Reality** (`code only`), and **Documentation Drift / Stale Docs** (`docs only`) in the **Drift & Evidence** tab.
-   - Exposes on-demand `GET /api/v1/projects/{id}/ontology/entities/{entity_id}/cfg` and `POST /api/v1/projects/{id}/ontology/entities/{entity_id}/deep-dive` (full source + CFG + 1-hop callers/callees) inside the interactive inspector.
+ArchSynth combines six parallel deterministic static parsers with evidence-grounded language model synthesis so that every architectural claim is backed by verifiable source evidence.
+
+1. **Stage 1 — Parallel Deterministic Static Parsing (Zero LLM Tokens)**:
+   - **Code Hierarchy and AST Compression** (`hierarchy_builder.py`, `extract_interfaces.py`, `treesitter_networkx_analyzer.py`): The code parser walks single repositories, monorepos (`frontend/`, `backend/`, `services/*`, `apps/*`, `packages/*`), and multi-repo sources to map systems, services, components, and API endpoints. It strips internal function bodies into compact interface stubs while preserving imports, classes, routes, and docstrings.
+   - **Dependency and Infrastructure Fact Manifest** (`fact_manifest.py`): The manifest scanner reads `package.json`, `pyproject.toml`, `requirements.txt`, `go.mod`, `docker-compose.yml`, Terraform files, and source imports to record frameworks, commercial SDKs, infrastructure services, and exact `file:line` pattern tags.
+   - **Database Schema Discovery** (`db_schema_parser.py`): The schema parser reads SQL DDL migrations, SQLAlchemy ORM models, Prisma schemas, and Drizzle definitions to extract tables, columns, primary keys, foreign keys, and a Mermaid entity-relationship diagram.
+   - **Control Flow Graph Engine** (`cfg_builder.py`): When an engineer inspects a component, the CFG builder constructs an intra-procedural basic-block graph (`if/else`, loops, exception handlers, returns), calculates cyclomatic complexity, and flags database or network calls inside loops as N+1 risks.
+   - **Two-Track Documentation Parser** (`doc_contract_parser.py`): Machine-readable contracts (`openapi.yaml`, `asyncapi.yaml`, `.proto`, `.graphql`, and embedded Mermaid diagrams) are parsed directly into typed nodes and edges, while prose READMEs and Architecture Decision Records (`docs/adr/*.md`) are chunked by heading with boilerplate filtered out and stale files flagged.
+2. **Stage 2 — Context Compression and Language Model Synthesis** (`map_reduce_pipeline.py`, `architecture_lenses.py`):
+   - All six parallel static tracks merge into a bounded context packet anchored by root READMEs, ADR summaries, and the Fact Manifest.
+   - The configured language model infers business domains, sub-domains, services, and microservices, classifies applicable TOGAF BAITS lenses, and assigns semantic tiers to key components. When Local Mode is active or the model is unavailable, the pipeline falls back to deterministic static estimates.
+3. **Stage 3 — Cross-Layer Stitching and Verification Guardrails** (`drift_reconciler.py`):
+   - Outbound frontend HTTP calls (`fetch` and `axios`) are stitched directly to matching backend route handlers, and duplicate APIs across container and component levels are collapsed into one canonical record.
+   - Every file path and third-party integration cited by the model is checked against the static AST index and Fact Manifest so ungrounded claims are downgraded or removed.
+4. **Stage 4 — Architecture Drift Detection and On-Demand Deep Dive**:
+   - The static ground-truth bypass merges back with the synthesized graph to separate **Confirmed Architecture** (present in both code and docs), **Shadow Architecture** (present in code or infrastructure but missing from docs), and **Documentation Drift** (claimed in docs but missing from code).
+   - Engineers can inspect any component's control flow graph via `GET /api/v1/projects/{id}/ontology/entities/{entity_id}/cfg` or run an on-demand source deep dive via `POST /api/v1/projects/{id}/ontology/entities/{entity_id}/deep-dive`.
 
 ### Dual-Lens Map-Reduce, Declarative Skill Packs & C4 Parallel Split
 - **Two-Stage Map-Reduce Pipeline** (`backend/src/archsynth/utils/map_reduce_pipeline.py`): Filters noise (`tests/`, `utils/`, `migrations/`), strips Python/TS/Go/Java function bodies into AST interface stubs (`extract_interfaces.py`), clusters microservices/domains by deployment markers & coupling (`domain_clustering.py`), and runs Stage-1 per-service JSON summarization before Stage-2 system synthesis.
@@ -155,7 +156,7 @@ Every project selects a pluggable guardrail adapter — **Native 4-Gate Guardrai
 
 ## 4. Access Surfaces: REST API, Full CLI & React UI
 
-### 4.1 Live REST API Reference (54 Endpoints)
+### 4.1 Live REST API Reference (59 Endpoints)
 All `/api/v1/*` project endpoints enforce Bearer JWT authentication (`HS256`/`HS384`/`HS512`) and RBAC roles (`admin`, `architect`, `viewer`).
 
 | Method | Path | Tag | Operation |
@@ -167,7 +168,12 @@ All `/api/v1/*` project endpoints enforce Bearer JWT authentication (`HS256`/`HS
 | `PATCH` | `/api/v1/auth/me/preferences` | `auth` | Update My Preferences |
 | `GET` | `/api/v1/auth/providers` | `auth` | List Identity Providers |
 | `POST` | `/api/v1/auth/register` | `auth` | Register |
+| `GET` | `/api/v1/auth/settings` | `auth` | Get System Settings |
+| `PATCH` | `/api/v1/auth/settings` | `auth` | Update System Settings |
+| `POST` | `/api/v1/auth/settings/test-llm` | `auth` | Verify Llm Connectivity |
 | `GET` | `/api/v1/auth/users` | `auth` | List Users |
+| `DELETE` | `/api/v1/auth/users/{user_id}` | `auth` | Admin Delete User |
+| `PATCH` | `/api/v1/auth/users/{user_id}` | `auth` | Admin Update User |
 | `PATCH` | `/api/v1/auth/users/{user_id}/role` | `auth` | Update User Role |
 | `GET` | `/api/v1/observability/dashboard` | `observability` | Get Dashboard |
 | `GET` | `/api/v1/observability/traces` | `observability` | List Traces |

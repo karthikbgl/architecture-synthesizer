@@ -39,6 +39,7 @@ VERSIONS_PATH = ARCHIFY_DIR / "versions.json"
 README_MD_PATH = REPO_ROOT / "README.md"
 README_HTML_PATH = REPO_ROOT / "readme.html"
 ARCHIFY_SVG_PATH = REPO_ROOT / "docs" / "archify-system-architecture.svg"
+LIFE_OF_A_TOKEN_SVG_PATH = REPO_ROOT / "docs" / "life-of-a-token.svg"
 
 
 def canonical_sha256(data: Any) -> str:
@@ -317,6 +318,352 @@ def render_archify_svg_from_ir(ir: Dict[str, Any], digest: str) -> str:
     )
 
 
+LIFE_OF_A_TOKEN_STAGES: List[Dict[str, Any]] = [
+    {
+        "step": 1,
+        "title": "Project Onboarding and Template Inheritance",
+        "tokenBudget": "No LLM call",
+        "summary": (
+            "A Super Admin defines approved project templates with the model provider, guardrails, "
+            "and output standard. When a team starts a new project, it selects one of those templates "
+            "and connects its repositories, documentation, and diagrams."
+        ),
+        "whatHappens": [
+            "Each new project inherits its model provider, ontology engine, guardrails, and export format from the chosen template so engineers do not have to configure them manually.",
+            "When Local Mode is turned off in Super Admin settings, saving a configuration requires a valid API key and a successful connectivity check against the language model.",
+            "The ingestion service reads four source channels: source code repositories, documentation and wikis, architecture diagrams, and project chat messages.",
+        ],
+        "outputArtifact": "A normalized stream of ingested artifacts tagged with their source channel and file path.",
+    },
+    {
+        "step": 2,
+        "title": "Deterministic Static Parsing",
+        "tokenBudget": "No LLM call",
+        "summary": (
+            "Before sending any prompt to a language model, six specialized static parsers inspect "
+            "the repository in parallel to build a verified baseline of ground-truth facts."
+        ),
+        "whatHappens": [
+            "The AST parser strips internal method bodies to shrink source files into compact interface stubs while keeping imports, class definitions, route handlers, dependency injection, and docstrings intact.",
+            "The dependency and infrastructure scanner inspects package manifests, Docker Compose files, and Terraform modules to record frameworks, third-party SDKs, message brokers, and runtime services.",
+            "The database schema parser reads SQL DDL migrations, SQLAlchemy models, Prisma schemas, and Drizzle definitions to extract tables, columns, primary keys, foreign keys, and an entity-relationship diagram.",
+            "The control flow engine builds intra-procedural basic-block graphs on demand so engineers can inspect cyclomatic complexity and catch database or network calls inside loops.",
+            "The documentation parser separates machine-readable contracts such as OpenAPI, AsyncAPI, Protobuf, GraphQL, and Mermaid diagrams from prose Architecture Decision Records, skipping boilerplate files like licenses and changelogs.",
+        ],
+        "outputArtifact": "A verified ontology graph backed by a Fact Manifest, database schemas, and parsed documentation contracts.",
+    },
+    {
+        "step": 3,
+        "title": "Context Compression and Packet Assembly",
+        "tokenBudget": "Input context packet",
+        "summary": (
+            "Passing an entire raw repository into a language model wastes tokens and increases "
+            "hallucinations. Instead, the pipeline packs only compressed interface stubs, verified "
+            "facts, and key documentation into bounded context packets."
+        ),
+        "whatHappens": [
+            "Files are grouped by deployable boundary or folder cluster using markers such as Dockerfiles, package manifests, and import graphs.",
+            "The root README and relevant Architecture Decision Records are attached as domain context so the model understands the intended architectural style before reading the code stubs.",
+            "Input guardrails redact secrets and personal data, block prompt-injection attempts, and enforce strict context size limits before the request leaves the server.",
+        ],
+        "outputArtifact": "Grounded, size-bounded context packets ready for model synthesis.",
+    },
+    {
+        "step": 4,
+        "title": "Language Model Synthesis and Classification",
+        "tokenBudget": "Model inference step",
+        "summary": (
+            "The configured language model reasons over the compressed context packets to infer "
+            "business intent, architectural patterns, domain boundaries, and applicable TOGAF BAITS views."
+        ),
+        "whatHappens": [
+            "The model groups technical modules into coherent business domains, sub-domains, logical services, and deployable microservices.",
+            "Each TOGAF BAITS lens across Business, Application, Information, Technology, and Security is classified as primary, applicable, or optional with a short explanation.",
+            "Key components are assigned semantic tiers such as Frontend UI, Backend Service, Database, Event Broker, or Infrastructure.",
+            "If the model is unreachable or Local Mode is enabled, the pipeline falls back cleanly to deterministic static estimates without blocking the workspace.",
+        ],
+        "outputArtifact": "An enriched ontology with TOGAF BAITS classifications and domain-to-microservice mappings.",
+    },
+    {
+        "step": 5,
+        "title": "Verification, Guardrails, and Drift Reconciliation",
+        "tokenBudget": "No LLM call",
+        "summary": (
+            "Every claim returned by the language model is checked against the static AST index and "
+            "dependency manifest, then reconciled against the project documentation to detect architecture drift."
+        ),
+        "whatHappens": [
+            "Confirmed Architecture highlights components supported by both source code evidence and documentation evidence.",
+            "Shadow Architecture surfaces undocumented reality: components, SDKs, or services that exist in code or infrastructure but are missing from the documentation.",
+            "Documentation Drift flags stale claims in READMEs, ADRs, or diagrams that no longer exist in the codebase.",
+            "Output guardrails verify grounding citations, redact any leaked sensitive values, and validate the final output against the target schema.",
+        ],
+        "outputArtifact": "A dual-provenance drift report and a schema-validated architecture blueprint.",
+    },
+    {
+        "step": 6,
+        "title": "Interactive Workspace Views, Specs, and Telemetry",
+        "tokenBudget": "Tracked in Observability",
+        "summary": (
+            "The verified architecture is rendered into interactive visual views and downloadable "
+            "specifications, while every model call is recorded for cost, latency, and quality monitoring."
+        ),
+        "whatHappens": [
+            "Teams explore 2D and 3D layered diagrams, domain and microservice mappings, database ER diagrams, and on-demand control flow or deep-dive inspectors.",
+            "The Specs and Export step produces clean Structurizr, FINOS CALM, and C4 specifications in JSON, YAML, or Markdown for copying or downloading.",
+            "Project members can inspect telemetry for their own project, while Super Admins see an overall cross-project telemetry table.",
+        ],
+        "outputArtifact": "Interactive architecture views, downloadable specifications, and auditable telemetry traces.",
+    },
+]
+
+LIFE_OF_A_TOKEN_LAYERS: List[Dict[str, Any]] = [
+    {
+        "id": "frontend",
+        "label": "Front End",
+        "accent": "#3b82f6",
+        "baitsTarget": "Application: Front End",
+        "compressionBadge": "AST Interface Stubs",
+        "inputs": "The parser reads package.json manifests, React, Vue, Next.js, Angular, and Svelte source files, and Vite or Webpack build configurations.",
+        "inputChips": ["package.json", "*.tsx / *.jsx", "vite.config.ts", "routes / pages"],
+        "staticExtraction": "It identifies single-page or server-rendered application boundaries, component trees, client routes, and outbound fetch or axios calls.",
+        "extractedChips": ["App Container", "Component Tree", "Outbound API Calls", "UI Framework"],
+        "validations": [
+            "Checks that outbound HTTP calls match discovered backend route handlers.",
+            "Filters out test files, storybook fixtures, and build artifacts before building the prompt.",
+            "Verifies that every cited file path exists in the parsed AST index.",
+        ],
+        "outputs": ["Front End Lens", "Frontend-to-API Edges", "Frontend UI Tier"],
+        "llmContext": "The language model maps user-facing pages to backend API contracts, labels UI components clearly, and activates the Front End lens.",
+    },
+    {
+        "id": "backend",
+        "label": "Back End",
+        "accent": "#8b5cf6",
+        "baitsTarget": "Application: Back End",
+        "compressionBadge": "AST Stubs + Control Flow",
+        "inputs": "The parser reads Python (FastAPI, Django, Flask), Node.js (Express, NestJS), Go, and Java or Spring backend source files.",
+        "inputChips": ["pyproject.toml / go.mod", "routes / controllers", "services / repos", "AST stubs"],
+        "staticExtraction": "It generates compressed AST interface stubs, extracts REST and RPC routes, maps service and repository classes, and builds control flow graphs.",
+        "extractedChips": ["Interface Stubs", "Route Contracts", "Control Flow Graph", "Complexity Metrics"],
+        "validations": [
+            "Flags database or network I/O calls inside loops as potential N+1 performance risks.",
+            "Deduplicates API endpoints that appear at both the container and component levels.",
+            "Cross-checks claimed third-party SDKs against the verified dependency manifest.",
+        ],
+        "outputs": ["Domain & Microservice Map", "Control Flow Inspector", "Backend Service Tier"],
+        "llmContext": "The language model infers architectural patterns such as hexagonal or layered design, groups modules into domains and sub-domains, and powers on-demand code deep dives.",
+    },
+    {
+        "id": "database",
+        "label": "Database",
+        "accent": "#f59e0b",
+        "baitsTarget": "Information: Database",
+        "compressionBadge": "Static Schema Extraction",
+        "inputs": "The parser reads SQL DDL migrations, SQLAlchemy ORM models, Prisma schema files, and Drizzle table definitions.",
+        "inputChips": ["*.sql migrations", "SQLAlchemy models.py", "schema.prisma", "drizzle schema.ts"],
+        "staticExtraction": "It extracts tables, columns, data types, primary and foreign keys, nullability rules, and generates a Mermaid entity-relationship diagram.",
+        "extractedChips": ["Tables & Columns", "Primary & Foreign Keys", "Cardinality", "Mermaid ER Diagram"],
+        "validations": [
+            "Checks that foreign-key references point to tables discovered in the schema.",
+            "Validates column types along with NOT NULL and UNIQUE constraints.",
+            "Nests discovered table entities cleanly under their parent database asset.",
+        ],
+        "outputs": ["ER Diagram Inspector", "Database Architecture Lens", "Database Tier"],
+        "llmContext": "The language model uses the verified tables to confirm which services own which data stores and activates the Database Architecture lens.",
+    },
+    {
+        "id": "event",
+        "label": "Event-Driven",
+        "accent": "#ec4899",
+        "baitsTarget": "Application: Event-Driven",
+        "compressionBadge": "Contract & Broker Scanner",
+        "inputs": "The parser reads AsyncAPI specs along with Kafka, RabbitMQ, SQS, PubSub, Celery, and webhook producers and consumers.",
+        "inputChips": ["asyncapi.yaml", "Kafka / RabbitMQ", "SQS / PubSub", "Celery / Webhooks"],
+        "staticExtraction": "It extracts message topics, queues, publish and subscribe edges, broker dependencies, and asynchronous worker signatures.",
+        "extractedChips": ["Topics & Queues", "Producers", "Consumers", "Publish/Subscribe Edges"],
+        "validations": [
+            "Matches AsyncAPI channel definitions against actual code producers and consumers.",
+            "Flags orphan topics or undocumented message brokers as Shadow Architecture.",
+            "Confirms that referenced broker libraries exist in the dependency manifest.",
+        ],
+        "outputs": ["Event-Driven Lens", "Async Event Flow Edges", "Event Broker Tier"],
+        "llmContext": "The language model traces asynchronous producer-to-consumer workflows, identifies retry or outbox patterns, and activates the Event-Driven lens.",
+    },
+    {
+        "id": "infra",
+        "label": "Infra & Cloud",
+        "accent": "#0ea5e9",
+        "baitsTarget": "Technology: Infra & Cloud",
+        "compressionBadge": "Manifest & IaC Parser",
+        "inputs": "The parser reads Dockerfiles, Docker Compose manifests, Kubernetes YAML, Helm charts, Terraform modules, and CI workflows.",
+        "inputChips": ["Dockerfile", "docker-compose.yml", "k8s / Helm", "Terraform .tf"],
+        "staticExtraction": "It extracts deployable containers, backing services such as Postgres or Redis, exposed ports, environment variables, and cloud SDKs.",
+        "extractedChips": ["Deployable Units", "Infrastructure Services", "Ports & Networking", "Cloud SDKs"],
+        "validations": [
+            "Cross-checks container definitions against actual application source directories.",
+            "Flags infrastructure services that run in code or IaC but are missing from architecture docs.",
+            "Redacts secrets and tokens from environment templates before any prompt is assembled.",
+        ],
+        "outputs": ["Infrastructure & Cloud Lenses", "Runtime Topology", "Infrastructure Tier"],
+        "llmContext": "The language model reconciles deployment topology against application services and activates the Infrastructure and Cloud Architecture lenses.",
+    },
+    {
+        "id": "docs",
+        "label": "Docs & ADRs",
+        "accent": "#10b981",
+        "baitsTarget": "Business & Drift Engine",
+        "compressionBadge": "Contract & Heading Parser",
+        "inputs": "The parser reads root README files, Architecture Decision Records in docs/adr, OpenAPI or Protobuf specs, and embedded Mermaid diagrams.",
+        "inputChips": ["README.md", "docs/adr/*.md", "openapi.yaml / .proto", "Mermaid / PlantUML"],
+        "staticExtraction": "It separates machine-readable contracts from heading-chunked prose decisions, filters boilerplate files, and checks documentation freshness.",
+        "extractedChips": ["Hard Contracts", "ADR Decisions", "Reference Graph", "Freshness Tags"],
+        "validations": [
+            "Filters out changelogs, license files, and auto-generated boilerplate to save tokens.",
+            "Compares documentation evidence against code evidence to detect architecture drift.",
+            "Classifies findings into Confirmed Architecture, Shadow Architecture, and Documentation Drift.",
+        ],
+        "outputs": ["Drift & Evidence Report", "Business Glossary", "Grounded Citations"],
+        "llmContext": "The language model uses ADRs and READMEs as high-level business context so technical folders receive accurate human-readable domain names.",
+    },
+]
+
+
+def render_life_of_a_token_svg() -> str:
+    """Render whiteboard-style parallel fan-out & convergence SVG for Life of a Token."""
+    layers = [
+        ("Front End", "#3b82f6", "package.json", "App Container", "Component Tree"),
+        ("Back End", "#8b5cf6", "pyproject / go.mod", "Interface Stubs", "CFG + Routes"),
+        ("Database", "#f59e0b", "*.sql / ORM", "Tables & Columns", "PK/FK ER Graph"),
+        ("Event-Driven", "#ec4899", "asyncapi / Kafka", "Topics & Queues", "publishes_to"),
+        ("Infra & Cloud", "#0ea5e9", "Docker / K8s / TF", "Deployable Units", "Infra & SDKs"),
+        ("Docs & ADRs", "#10b981", "README / OpenAPI", "Hard Contracts", "ADR Priors"),
+    ]
+    lane_svg: List[str] = []
+    for idx, (label, accent, inp, ext1, ext2) in enumerate(layers):
+        cx = 125 + idx * 142
+        bx = cx - 64
+        lane_svg.append(
+            f'<line x1="{cx}" y1="124" x2="{cx}" y2="168" stroke="#16a34a" stroke-width="1.8" '
+            f'marker-end="url(#flow-arrow-green)" />'
+            f'<rect x="{bx}" y="172" width="128" height="92" rx="11" fill="#ffffff" '
+            f'stroke="{accent}" stroke-width="2" />'
+            f'<text x="{cx}" y="196" text-anchor="middle" fill="{accent}" font-size="12.5" '
+            f'font-weight="700">{html.escape(label)}</text>'
+            f'<text x="{cx}" y="216" text-anchor="middle" fill="#334155" font-size="10">'
+            f"{html.escape(inp)}</text>"
+            f'<text x="{cx}" y="233" text-anchor="middle" fill="#0f172a" font-size="10">'
+            f"↓ {html.escape(ext1)}</text>"
+            f'<text x="{cx}" y="250" text-anchor="middle" fill="#475569" font-size="9.5">'
+            f"{html.escape(ext2)}</text>"
+            f'<line x1="{cx}" y1="264" x2="{cx}" y2="322" stroke="#16a34a" stroke-width="1.8" />'
+        )
+    out_svg: List[str] = []
+    for x_pos, title, sub in [
+        (170, "2D / 3D Diagrams", "TOGAF BAITS"),
+        (376, "Domain & Microservice Map", "LLM + Static"),
+        (584, "ER Schema & CFG", "Code Deep Dive"),
+        (790, "Specs & Telemetry", "CALM · Structurizr · C4"),
+    ]:
+        out_svg.append(
+            f'<line x1="{x_pos}" y1="778" x2="{x_pos}" y2="808" stroke="#16a34a" stroke-width="1.8" '
+            f'marker-end="url(#flow-arrow-green)" />'
+            f'<rect x="{x_pos - 92}" y="812" width="184" height="52" rx="10" fill="#ffffff" '
+            f'stroke="#10b981" stroke-width="1.8" />'
+            f'<text x="{x_pos}" y="835" text-anchor="middle" fill="#0f172a" font-size="12" '
+            f'font-weight="700">{html.escape(title)}</text>'
+            f'<text x="{x_pos}" y="852" text-anchor="middle" fill="#475569" font-size="10.5">'
+            f"{html.escape(sub)}</text>"
+        )
+    return "\n".join(
+        [
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 880" '
+            'width="960" height="880" role="img" aria-label="Life of a Token Parallel Pipeline">',
+            '  <rect x="0" y="0" width="960" height="880" rx="16" fill="#f8fafc" />',
+            "  <defs>",
+            '    <marker id="flow-arrow-green" viewBox="0 0 10 10" refX="7" refY="5" '
+            'markerWidth="6" markerHeight="6" orient="auto-start-reverse">',
+            '      <path d="M 0 1 L 8 5 L 0 9 z" fill="#16a34a" />',
+            "    </marker>",
+            "  </defs>",
+            '  <g font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif">',
+            '    <text x="120" y="28" fill="#15803d" font-size="13" font-style="italic">'
+            "1. Project sources enter and fan out across 6 parallel deterministic parsers (0 LLM tokens)</text>",
+            '    <rect x="330" y="54" width="300" height="38" rx="10" fill="#ffffff" '
+            'stroke="#64748b" stroke-dasharray="6 4" stroke-width="1.5" />',
+            '    <text x="480" y="78" text-anchor="middle" fill="#0f172a" font-size="13" '
+            'font-weight="600">Ingest · Normalize · Filter Boilerplate</text>',
+            '    <line x1="480" y1="92" x2="480" y2="124" stroke="#16a34a" stroke-width="2" />',
+            '    <line x1="125" y1="124" x2="835" y2="124" stroke="#16a34a" stroke-width="2" />',
+            '    <text x="500" y="114" fill="#15803d" font-size="12" font-style="italic">'
+            "parallel fan-out across all 6 stack layers</text>",
+            '    <rect x="44" y="138" width="872" height="160" rx="16" fill="none" '
+            'stroke="#3b82f6" stroke-width="2" stroke-dasharray="8 4" />',
+            '    <text x="60" y="156" fill="#2563eb" font-size="11.5" font-weight="700">'
+            "PARALLEL STATIC PARSING (0 LLM TOKENS · RUNS EVEN OFFLINE)</text>",
+            *[f"    {line}" for line in lane_svg],
+            '    <line x1="125" y1="322" x2="835" y2="322" stroke="#16a34a" stroke-width="2" />',
+            '    <line x1="480" y1="322" x2="480" y2="352" stroke="#16a34a" stroke-width="2" '
+            'marker-end="url(#flow-arrow-green)" />',
+            '    <rect x="430" y="356" width="100" height="30" rx="8" fill="#ffffff" '
+            'stroke="#475569" stroke-width="1.6" />',
+            '    <text x="480" y="376" text-anchor="middle" fill="#0f172a" font-size="13" '
+            'font-weight="700">merge</text>',
+            '    <text x="544" y="368" fill="#15803d" font-size="12" font-style="italic">'
+            "all 6 parallel tracks converge into one unified</text>",
+            '    <text x="544" y="384" fill="#15803d" font-size="12" font-style="italic">'
+            "AST Index + FactManifest + DB Schemas + ADR Priors</text>",
+            '    <rect x="96" y="404" width="796" height="346" rx="18" fill="none" '
+            'stroke="#3b82f6" stroke-width="2" />',
+            '    <path d="M 480 422 L 136 422 L 136 716 L 424 716" fill="none" stroke="#16a34a" '
+            'stroke-width="2" marker-end="url(#flow-arrow-green)" />',
+            '    <text x="150" y="544" fill="#15803d" font-size="11.5" font-style="italic">'
+            "← static ground-truth bypass</text>",
+            '    <text x="150" y="560" fill="#15803d" font-size="11.5" font-style="italic">'
+            "(skips LLM so hard facts</text>",
+            '    <text x="150" y="576" fill="#15803d" font-size="11.5" font-style="italic">'
+            "can never be hallucinated)</text>",
+            '    <line x1="480" y1="386" x2="480" y2="438" stroke="#16a34a" stroke-width="2" '
+            'marker-end="url(#flow-arrow-green)" />',
+            '    <rect x="250" y="442" width="460" height="44" rx="10" fill="#ffffff" '
+            'stroke="#64748b" stroke-dasharray="6 4" stroke-width="1.5" />',
+            '    <text x="480" y="469" text-anchor="middle" fill="#0f172a" font-size="13" '
+            'font-weight="600">Input Guardrails &amp; Bounded Context Packet</text>',
+            '    <line x1="480" y1="486" x2="480" y2="520" stroke="#16a34a" stroke-width="2" '
+            'marker-end="url(#flow-arrow-green)" />',
+            '    <text x="496" y="508" fill="#15803d" font-size="12" font-style="italic">'
+            "only block that spends LLM tokens</text>",
+            '    <rect x="250" y="524" width="460" height="72" rx="14" fill="#ffffff" '
+            'stroke="#f97316" stroke-width="2.2" />',
+            '    <text x="480" y="551" text-anchor="middle" fill="#ea580c" font-size="14.5" '
+            'font-weight="700">LLM Synthesis · TOGAF BAITS &amp; Domain Estimation</text>',
+            '    <text x="480" y="573" text-anchor="middle" fill="#334155" font-size="11.5">'
+            "Domains → Sub-Domains → Services → Microservices + Semantic Tiers</text>",
+            '    <line x1="480" y1="596" x2="480" y2="626" stroke="#16a34a" stroke-width="2" '
+            'marker-end="url(#flow-arrow-green)" />',
+            '    <rect x="250" y="630" width="460" height="44" rx="10" fill="#ffffff" '
+            'stroke="#64748b" stroke-dasharray="6 4" stroke-width="1.5" />',
+            '    <text x="480" y="657" text-anchor="middle" fill="#0f172a" font-size="13" '
+            'font-weight="600">Output Guardrails &amp; Schema Validation</text>',
+            '    <line x1="480" y1="674" x2="480" y2="698" stroke="#16a34a" stroke-width="2" '
+            'marker-end="url(#flow-arrow-green)" />',
+            '    <rect x="428" y="702" width="104" height="28" rx="8" fill="#ffffff" '
+            'stroke="#475569" stroke-width="1.6" />',
+            '    <text x="480" y="721" text-anchor="middle" fill="#0f172a" font-size="12.5" '
+            'font-weight="700">reconcile</text>',
+            '    <text x="546" y="714" fill="#15803d" font-size="12" font-style="italic">'
+            "static ground truth merges back → Confirmed,</text>",
+            '    <text x="546" y="729" fill="#15803d" font-size="12" font-style="italic">'
+            "Shadow Architecture &amp; Documentation Drift</text>",
+            '    <line x1="480" y1="730" x2="480" y2="778" stroke="#16a34a" stroke-width="2" />',
+            '    <line x1="170" y1="778" x2="790" y2="778" stroke="#16a34a" stroke-width="2" />',
+            *[f"    {line}" for line in out_svg],
+            "  </g>",
+            "</svg>",
+        ]
+    ) + "\n"
+
+
 def render_readme_md(
     ir: Dict[str, Any],
     versions: Dict[str, Any],
@@ -418,26 +765,27 @@ Supports four deterministic and LLM-assisted evaluation workflows:
 - **Standalone Judge / Re-Scorer** (`POST /api/v1/projects/{{id}}/eval/judge`, `archsynth eval judge-csv <file.csv>`): Deterministic execution/token-F1 + optional LLM judge scoring CSV/JSON evaluation outputs with zero database dependency.
 - **Skill Pack Benchmark** (`evaluate_skill_pack`): Measures Precision, Recall, F1, and F1 lift of detected patterns, adapters, and domains with vs. without declarative Skill Packs enabled.
 
-### How Information Is Parsed & Reconciled (4-Stage Hybrid Static + LLM Pipeline)
+### How Information Is Parsed and Reconciled (Life of a Token)
 
-ArchSynth combines **deterministic static parsing** (for verifiable ground truth) with **evidence-grounded LLM synthesis** (for business intent, design patterns, and deep dives):
+![Life of a Token — Parallel Static Parsing, LLM Synthesis, and Drift Reconciliation](./docs/life-of-a-token.svg)
 
-1. **Stage 1 — Deterministic Fact Extraction, AST/CFG & Two-Track Documentation**:
-   - **Recursive Code Hierarchy & AST Compression** (`hierarchy_builder.py`, `extract_interfaces.py`, `treesitter_networkx_analyzer.py`): Parses single-repo, monorepo (`frontend/` + `backend/`, `services/*`, `apps/*`, `packages/*`), and multi-repo sources into `System → Containers & Services → Folders → Components & Modules → APIs & Interfaces` (OpenAPI 3.1 endpoints + classes/methods/functions). Compresses raw source into stripped AST interface stubs (~80–90% token reduction) and builds a Tree-sitter + NetworkX call/import centrality graph.
-   - **Deterministic Fact Manifest** (`fact_manifest.py`): Scans `package.json`, `pyproject.toml`, `requirements.txt`, `go.mod`, `docker-compose.yml`, Terraform `.tf`, and code imports to produce a verified inventory of frameworks, commercial SDKs (Stripe, Twilio, Auth0, Redis, Kafka, etc.), infrastructure services, and exact `file:line` pattern tags (`resilience`, `plugin_loader`, `outbound_http`, `event_bus`).
-   - **Control Flow Graph (CFG) Engine** (`cfg_builder.py`): Builds intra-procedural basic-block CFGs (`if/else`, `for/while`, `try/except/finally`, `return`, `raise`) via Python `ast` and polyglot walkers, computing cyclomatic complexity, branch/loop/exception counts, I/O-inside-loop (N+1) warnings, and ready-to-render Mermaid `flowchart TD` diagrams.
-   - **Two-Track Documentation Parser** (`doc_contract_parser.py`):
-     - *Track A — Hard Contracts*: Deterministically parses `openapi.yaml/json`, `asyncapi.yaml`, `.proto`, `.graphql`, and embedded Mermaid/PlantUML diagrams (`A --> B`) into typed entities and edges tagged with `doc_evidence`.
-     - *Track B — Prose Intent & ADRs*: Filters boilerplate (`CHANGELOG.md`, `LICENSE`, `CONTRIBUTING.md`), chunks Markdown by `#`/`##` headings, extracts Architecture Decision Records (`docs/adr/*.md`: Context, Decision, Consequences), and flags docs untouched for >12 months relative to code as `potentially_stale`.
-2. **Stage 2 — Bidirectional Map-Reduce LLM Synthesis** (`map_reduce_pipeline.py`):
-   - Anchors Stage-1 Map and Stage-2 Reduce passes with root README + ADR priors, `FactManifest` tags, and stripped AST stubs (never raw function bodies).
-   - Emits dual-provenance citations (`code_evidence` + `doc_evidence`) and resolves cryptic folder names into human-readable business domains.
-3. **Stage 3 — Cross-Layer Stitching & Zero-Hallucination Guardrails** (`drift_reconciler.py`):
-   - Stitches outbound Frontend HTTP calls (`fetch`/`axios`) directly to matching Backend route handlers.
-   - Verifies LLM-cited `code_evidence` paths against `FactManifest.verified_files`, automatically downgrading unverified claims.
-4. **Stage 4 — Deterministic Architecture Drift Detection & On-Demand Deep Dive**:
-   - Diffs `code_evidence` vs. `doc_evidence` to surface **Confirmed Architecture** (`code + docs`), **Shadow Architecture / Undocumented Reality** (`code only`), and **Documentation Drift / Stale Docs** (`docs only`) in the **Drift & Evidence** tab.
-   - Exposes on-demand `GET /api/v1/projects/{{id}}/ontology/entities/{{entity_id}}/cfg` and `POST /api/v1/projects/{{id}}/ontology/entities/{{entity_id}}/deep-dive` (full source + CFG + 1-hop callers/callees) inside the interactive inspector.
+ArchSynth combines six parallel deterministic static parsers with evidence-grounded language model synthesis so that every architectural claim is backed by verifiable source evidence.
+
+1. **Stage 1 — Parallel Deterministic Static Parsing (Zero LLM Tokens)**:
+   - **Code Hierarchy and AST Compression** (`hierarchy_builder.py`, `extract_interfaces.py`, `treesitter_networkx_analyzer.py`): The code parser walks single repositories, monorepos (`frontend/`, `backend/`, `services/*`, `apps/*`, `packages/*`), and multi-repo sources to map systems, services, components, and API endpoints. It strips internal function bodies into compact interface stubs while preserving imports, classes, routes, and docstrings.
+   - **Dependency and Infrastructure Fact Manifest** (`fact_manifest.py`): The manifest scanner reads `package.json`, `pyproject.toml`, `requirements.txt`, `go.mod`, `docker-compose.yml`, Terraform files, and source imports to record frameworks, commercial SDKs, infrastructure services, and exact `file:line` pattern tags.
+   - **Database Schema Discovery** (`db_schema_parser.py`): The schema parser reads SQL DDL migrations, SQLAlchemy ORM models, Prisma schemas, and Drizzle definitions to extract tables, columns, primary keys, foreign keys, and a Mermaid entity-relationship diagram.
+   - **Control Flow Graph Engine** (`cfg_builder.py`): When an engineer inspects a component, the CFG builder constructs an intra-procedural basic-block graph (`if/else`, loops, exception handlers, returns), calculates cyclomatic complexity, and flags database or network calls inside loops as N+1 risks.
+   - **Two-Track Documentation Parser** (`doc_contract_parser.py`): Machine-readable contracts (`openapi.yaml`, `asyncapi.yaml`, `.proto`, `.graphql`, and embedded Mermaid diagrams) are parsed directly into typed nodes and edges, while prose READMEs and Architecture Decision Records (`docs/adr/*.md`) are chunked by heading with boilerplate filtered out and stale files flagged.
+2. **Stage 2 — Context Compression and Language Model Synthesis** (`map_reduce_pipeline.py`, `architecture_lenses.py`):
+   - All six parallel static tracks merge into a bounded context packet anchored by root READMEs, ADR summaries, and the Fact Manifest.
+   - The configured language model infers business domains, sub-domains, services, and microservices, classifies applicable TOGAF BAITS lenses, and assigns semantic tiers to key components. When Local Mode is active or the model is unavailable, the pipeline falls back to deterministic static estimates.
+3. **Stage 3 — Cross-Layer Stitching and Verification Guardrails** (`drift_reconciler.py`):
+   - Outbound frontend HTTP calls (`fetch` and `axios`) are stitched directly to matching backend route handlers, and duplicate APIs across container and component levels are collapsed into one canonical record.
+   - Every file path and third-party integration cited by the model is checked against the static AST index and Fact Manifest so ungrounded claims are downgraded or removed.
+4. **Stage 4 — Architecture Drift Detection and On-Demand Deep Dive**:
+   - The static ground-truth bypass merges back with the synthesized graph to separate **Confirmed Architecture** (present in both code and docs), **Shadow Architecture** (present in code or infrastructure but missing from docs), and **Documentation Drift** (claimed in docs but missing from code).
+   - Engineers can inspect any component's control flow graph via `GET /api/v1/projects/{{id}}/ontology/entities/{{entity_id}}/cfg` or run an on-demand source deep dive via `POST /api/v1/projects/{{id}}/ontology/entities/{{entity_id}}/deep-dive`.
 
 ### Dual-Lens Map-Reduce, Declarative Skill Packs & C4 Parallel Split
 - **Two-Stage Map-Reduce Pipeline** (`backend/src/archsynth/utils/map_reduce_pipeline.py`): Filters noise (`tests/`, `utils/`, `migrations/`), strips Python/TS/Go/Java function bodies into AST interface stubs (`extract_interfaces.py`), clusters microservices/domains by deployment markers & coupling (`domain_clustering.py`), and runs Stage-1 per-service JSON summarization before Stage-2 system synthesis.
@@ -737,6 +1085,9 @@ def render_readme_html(
     """Compile a self-contained, zero-CDN interactive Docs-as-Code HTML portal with Archify explorer."""
     total_plugins = sum(len(v) for v in plugins.values())
     ir_json_safe = json.dumps(ir).replace("</", "<\\/")
+    token_data_safe = json.dumps(
+        {"stages": LIFE_OF_A_TOKEN_STAGES, "layers": LIFE_OF_A_TOKEN_LAYERS}
+    ).replace("</", "<\\/")
 
     plugin_rows_html = []
     for cat, items in plugins.items():
@@ -837,6 +1188,25 @@ def render_readme_html(
     .edge-pill rect {{ fill: var(--surface); stroke: var(--accent); stroke-width: 1; }}
     .edge-pill text {{ fill: var(--text); font-size: 9.5px; font-weight: 600; }}
     .dimmed {{ opacity: 0.22; }}
+    .token-btn.active {{ background: var(--accent); color: #0b1120; border-color: var(--accent); }}
+    .token-svg-stage {{ background: var(--bg); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; padding: 0.75rem; margin-bottom: 1rem; }}
+    .token-svg-stage svg {{ display: block; margin: 0 auto; max-width: 960px; width: 100%; height: auto; }}
+    .token-inspector-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.75rem; }}
+    .token-detail-box {{ background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem; }}
+    .token-detail-box h4 {{ margin: 0 0 0.4rem; font-size: 0.92rem; }}
+    .token-detail-box p {{ margin: 0 0 0.55rem; font-size: 0.86rem; color: var(--muted); }}
+    .token-detail-box ul {{ margin: 0; padding-left: 1.15rem; font-size: 0.85rem; color: var(--text); }}
+    .token-detail-box li {{ margin-bottom: 0.3rem; }}
+    .token-chip-row {{ display: flex; flex-wrap: wrap; gap: 0.35rem; }}
+    .token-chip {{ display: inline-block; padding: 0.16rem 0.5rem; border-radius: 6px; font-size: 0.76rem; background: var(--surface); border: 1px solid var(--border); color: var(--text); }}
+    .token-stage-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 0.85rem; margin-top: 0.85rem; }}
+    .token-stage-card {{ background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.95rem; }}
+    .token-stage-card h4 {{ margin: 0; font-size: 0.96rem; }}
+    .token-stage-card p {{ font-size: 0.88rem; margin: 0.45rem 0; }}
+    .token-stage-card ul {{ margin: 0.35rem 0 0.55rem; padding-left: 1.15rem; font-size: 0.85rem; color: var(--muted); }}
+    .token-stage-card li {{ margin-bottom: 0.25rem; }}
+    .token-lane {{ cursor: pointer; }}
+    .token-lane:focus {{ outline: none; }}
     @media (max-width: 980px) {{
       .layout {{ grid-template-columns: 1fr; }}
       aside {{ position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }}
@@ -855,13 +1225,14 @@ def render_readme_html(
       <nav>
         <a href="#run">0. How to Run</a>
         <a href="#archify-explorer">1. Interactive Architecture (Archify IR)</a>
-        <a href="#plugins">2. Plug-and-Play Plugins ({total_plugins})</a>
-        <a href="#ontology">3. Ontology &amp; Eval Modules</a>
-        <a href="#api">4. REST API Matrix ({len(endpoints)})</a>
-        <a href="#cli">5. CLI Reference</a>
-        <a href="#security">6. 12-Factor &amp; Shift-Left Security</a>
-        <a href="#adrs">7. Architecture Decision Records</a>
-        <a href="#versioning">8. Archify Version Ledger</a>
+        <a href="#life-of-a-token">2. Life of a Token (Interactive)</a>
+        <a href="#plugins">3. Plug-and-Play Plugins ({total_plugins})</a>
+        <a href="#ontology">4. Ontology &amp; Eval Modules</a>
+        <a href="#api">5. REST API Matrix ({len(endpoints)})</a>
+        <a href="#cli">6. CLI Reference</a>
+        <a href="#security">7. 12-Factor &amp; Shift-Left Security</a>
+        <a href="#adrs">8. Architecture Decision Records</a>
+        <a href="#versioning">9. Archify Version Ledger</a>
       </nav>
     </aside>
 
@@ -940,8 +1311,46 @@ make lint &amp;&amp; make sast &amp;&amp; make test-backend &amp;&amp; make test
         </div>
       </section>
 
+      <section id="life-of-a-token">
+        <h2>2. Life of a Token (Interactive Pipeline Walkthrough)</h2>
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <h3>How the Parser Adapts by Project Type &amp; Layer</h3>
+              <p class="muted" style="margin: 0.2rem 0 0.75rem;">
+                Select any layer below or click a lane directly inside the diagram to inspect how its
+                inputs, deterministic static bypass, language model synthesis, and drift reconciliation
+                come together.
+              </p>
+            </div>
+            <div class="badge-row" style="margin: 0;">
+              <span id="tokenBaitsBadge" class="pill"></span>
+              <span id="tokenCompressionBadge" class="pill pill-ok"></span>
+            </div>
+          </div>
+          <div id="tokenLayerButtons" class="controls" role="group" aria-label="Project layer parser guide"></div>
+          <div class="token-svg-stage">
+            <svg id="tokenFlowSvg" viewBox="0 0 960 880" role="img" aria-label="Interactive Life of a Token Parallel Pipeline"></svg>
+          </div>
+          <div id="tokenLayerInspector" class="token-inspector-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <h3>End-to-End Stage Walkthrough</h3>
+              <p class="muted" style="margin: 0.2rem 0 0.75rem;">
+                Filter the six stages from project onboarding to interactive workspace views and telemetry.
+              </p>
+            </div>
+          </div>
+          <div id="tokenStageButtons" class="controls" role="group" aria-label="Life of a Token stages"></div>
+          <div id="tokenStagesContainer" class="token-stage-grid"></div>
+        </div>
+      </section>
+
       <section id="plugins">
-        <h2>2. Plug-and-Play Plugin Registry ({total_plugins} Built-in + Entry Points)</h2>
+        <h2>3. Plug-and-Play Plugin Registry ({total_plugins} Built-in + Entry Points)</h2>
         <p class="muted">Exported live from <code>archsynth.plugins.registry.build_default_registry()</code>. Every plugin exports a Pydantic JSON Schema consumed dynamically by React and CLI.</p>
         <div class="controls">
           <input id="pluginFilter" type="search" placeholder="Filter plugins by category, name, or description..." />
@@ -953,7 +1362,7 @@ make lint &amp;&amp; make sast &amp;&amp; make test-backend &amp;&amp; make test
       </section>
 
       <section id="ontology">
-        <h2>3. Semantic Architecture Ontology &amp; Evaluation Modules</h2>
+        <h2>4. Semantic Architecture Ontology &amp; Evaluation Modules</h2>
         <div class="card">
           <h3>4-Stage Hybrid Parsing &amp; Reconciliation Pipeline</h3>
           <ol>
@@ -974,7 +1383,7 @@ make lint &amp;&amp; make sast &amp;&amp; make test-backend &amp;&amp; make test
       </section>
 
       <section id="api">
-        <h2>4. FastAPI v1 REST API Matrix ({len(endpoints)} Endpoints)</h2>
+        <h2>5. FastAPI v1 REST API Matrix ({len(endpoints)} Endpoints)</h2>
         <table>
           <thead><tr><th>Method</th><th>Path</th><th>Tag</th><th>Operation</th></tr></thead>
           <tbody>{''.join(endpoint_rows_html)}</tbody>
@@ -982,7 +1391,7 @@ make lint &amp;&amp; make sast &amp;&amp; make test-backend &amp;&amp; make test
       </section>
 
       <section id="cli">
-        <h2>5. First-Class <code>archsynth</code> CLI (Offline Local &amp; Remote API Modes)</h2>
+        <h2>6. First-Class <code>archsynth</code> CLI (Offline Local &amp; Remote API Modes)</h2>
         <pre>archsynth plugins list
 archsynth project create --name "Payments Platform" --target calm --format yaml --ontology-engine nvidia_auto_ontology
 archsynth source add &lt;project_id&gt; --plugin local_folder --label "Repo" --config '{{"path": "."}}'
@@ -994,7 +1403,7 @@ archsynth synthesize &lt;project_id&gt; --target calm --format yaml --out archit
       </section>
 
       <section id="security">
-        <h2>6. 12-Factor Architecture &amp; Shift-Left Security Controls</h2>
+        <h2>7. 12-Factor Architecture &amp; Shift-Left Security Controls</h2>
         <table>
           <thead><tr><th>Domain</th><th>Controls &amp; Libraries</th><th>Verification Gate</th></tr></thead>
           <tbody>
@@ -1007,12 +1416,12 @@ archsynth synthesize &lt;project_id&gt; --target calm --format yaml --out archit
       </section>
 
       <section id="adrs">
-        <h2>7. Architecture Decision Records (ADRs)</h2>
+        <h2>8. Architecture Decision Records (ADRs)</h2>
         {''.join(adr_cards_html)}
       </section>
 
       <section id="versioning">
-        <h2>8. Archify Docs-as-Code Version Ledger</h2>
+        <h2>9. Archify Docs-as-Code Version Ledger</h2>
         <p class="muted">Regenerate with <code>make docs</code>, verify CI drift with <code>make docs-check</code>, and compare snapshots via <code>python scripts/docs_build.py --diff v0.1.0 v0.2.0</code>.</p>
         <table>
           <thead><tr><th>Version</th><th>Date</th><th>Snapshot IR</th><th>SHA-256</th><th>Summary</th></tr></thead>
@@ -1464,6 +1873,383 @@ archsynth synthesize &lt;project_id&gt; --target calm --format yaml --out archit
 
     renderDiagram();
     if (ARCHIFY_IR.nodes.length > 0) showEvidence(ARCHIFY_IR.nodes[0]);
+
+    const LIFE_OF_A_TOKEN_DATA = {token_data_safe};
+    let activeTokenLayer = LIFE_OF_A_TOKEN_DATA.layers[0].id;
+    let activeTokenStage = "all";
+
+    function svgEl(tag, attrs, text) {{
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      if (attrs) {{
+        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+      }}
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }}
+
+    function renderTokenDiagram() {{
+      const svg = document.getElementById("tokenFlowSvg");
+      if (!svg) return;
+      svg.innerHTML = "";
+
+      const layers = LIFE_OF_A_TOKEN_DATA.layers;
+      const active = layers.find((l) => l.id === activeTokenLayer) || layers[0];
+
+      const defs = svgEl("defs");
+      const marker = svgEl("marker", {{
+        id: "token-arrow-green",
+        viewBox: "0 0 10 10",
+        refX: 7,
+        refY: 5,
+        markerWidth: 6,
+        markerHeight: 6,
+        orient: "auto-start-reverse",
+      }});
+      marker.appendChild(svgEl("path", {{ d: "M 0 1 L 8 5 L 0 9 z", fill: "#16a34a" }}));
+      defs.appendChild(marker);
+      svg.appendChild(defs);
+
+      const g = svgEl("g");
+      svg.appendChild(g);
+
+      g.appendChild(svgEl("text", {{ x: 120, y: 28, fill: "#22c55e", "font-size": 13, "font-style": "italic" }},
+        "1. Project sources enter and fan out across 6 parallel deterministic parsers (0 LLM tokens)"));
+
+      g.appendChild(svgEl("rect", {{
+        x: 330, y: 54, width: 300, height: 38, rx: 10,
+        fill: "var(--surface)", stroke: "var(--muted)", "stroke-dasharray": "6 4", "stroke-width": 1.5,
+      }}));
+      g.appendChild(svgEl("text", {{
+        x: 480, y: 78, "text-anchor": "middle", fill: "var(--text)", "font-size": 13, "font-weight": 600,
+      }}, "Ingest · Normalize · Filter Boilerplate"));
+
+      g.appendChild(svgEl("line", {{ x1: 480, y1: 92, x2: 480, y2: 124, stroke: "#16a34a", "stroke-width": 2 }}));
+      g.appendChild(svgEl("line", {{ x1: 125, y1: 124, x2: 835, y2: 124, stroke: "#16a34a", "stroke-width": 2 }}));
+      g.appendChild(svgEl("text", {{ x: 500, y: 114, fill: "#22c55e", "font-size": 12, "font-style": "italic" }},
+        "parallel fan-out (click any lane to inspect)"));
+
+      g.appendChild(svgEl("rect", {{
+        x: 44, y: 138, width: 872, height: 160, rx: 16,
+        fill: "none", stroke: "#3b82f6", "stroke-width": 2, "stroke-dasharray": "8 4",
+      }}));
+      g.appendChild(svgEl("text", {{ x: 60, y: 156, fill: "#38bdf8", "font-size": 11.5, "font-weight": 700 }},
+        "PARALLEL STATIC PARSING (0 LLM TOKENS · RUNS EVEN OFFLINE)"));
+
+      layers.forEach((layer, idx) => {{
+        const cx = 125 + idx * 142;
+        const bx = cx - 64;
+        const isSel = layer.id === active.id;
+        const laneG = svgEl("g", {{
+          class: "token-lane",
+          role: "button",
+          tabindex: "0",
+          "aria-label": `Inspect ${{layer.label}} parser lane`,
+        }});
+        const selectLane = () => {{
+          activeTokenLayer = layer.id;
+          renderTokenLayerControls();
+          renderTokenDiagram();
+          renderTokenInspector();
+        }};
+        laneG.addEventListener("click", selectLane);
+        laneG.addEventListener("keydown", (e) => {{
+          if (e.key === "Enter" || e.key === " ") {{
+            e.preventDefault();
+            selectLane();
+          }}
+        }});
+
+        laneG.appendChild(svgEl("line", {{
+          x1: cx, y1: 124, x2: cx, y2: 168,
+          stroke: isSel ? layer.accent : "#16a34a",
+          "stroke-width": isSel ? 2.6 : 1.7,
+          "marker-end": "url(#token-arrow-green)",
+        }}));
+        laneG.appendChild(svgEl("rect", {{
+          x: bx, y: 172, width: 128, height: 92, rx: 11,
+          fill: "var(--surface)", stroke: layer.accent,
+          "stroke-width": isSel ? 3 : 1.5,
+          "stroke-opacity": isSel ? 1 : 0.7,
+        }}));
+        laneG.appendChild(svgEl("text", {{
+          x: cx, y: 196, "text-anchor": "middle", fill: layer.accent, "font-size": 12.5, "font-weight": 700,
+        }}, layer.label));
+        laneG.appendChild(svgEl("text", {{
+          x: cx, y: 216, "text-anchor": "middle", fill: "var(--muted)", "font-size": 10,
+        }}, layer.inputChips[0]));
+        laneG.appendChild(svgEl("text", {{
+          x: cx, y: 233, "text-anchor": "middle", fill: "var(--text)", "font-size": 10,
+        }}, `↓ ${{layer.extractedChips[0]}}`));
+        laneG.appendChild(svgEl("text", {{
+          x: cx, y: 250, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5,
+        }}, layer.extractedChips[1]));
+        laneG.appendChild(svgEl("line", {{
+          x1: cx, y1: 264, x2: cx, y2: 322,
+          stroke: isSel ? layer.accent : "#16a34a",
+          "stroke-width": isSel ? 2.6 : 1.7,
+        }}));
+        g.appendChild(laneG);
+      }});
+
+      g.appendChild(svgEl("line", {{ x1: 125, y1: 322, x2: 835, y2: 322, stroke: "#16a34a", "stroke-width": 2 }}));
+      g.appendChild(svgEl("line", {{
+        x1: 480, y1: 322, x2: 480, y2: 352, stroke: "#16a34a", "stroke-width": 2,
+        "marker-end": "url(#token-arrow-green)",
+      }}));
+      g.appendChild(svgEl("rect", {{
+        x: 430, y: 356, width: 100, height: 30, rx: 8,
+        fill: "var(--surface)", stroke: "var(--muted)", "stroke-width": 1.6,
+      }}));
+      g.appendChild(svgEl("text", {{
+        x: 480, y: 376, "text-anchor": "middle", fill: "var(--text)", "font-size": 13, "font-weight": 700,
+      }}, "merge"));
+      g.appendChild(svgEl("text", {{ x: 544, y: 368, fill: "#22c55e", "font-size": 12, "font-style": "italic" }},
+        "all 6 parallel tracks converge into one unified"));
+      g.appendChild(svgEl("text", {{ x: 544, y: 384, fill: "#22c55e", "font-size": 12, "font-style": "italic" }},
+        "AST Index + FactManifest + DB Schemas + ADR Priors"));
+
+      g.appendChild(svgEl("rect", {{
+        x: 96, y: 404, width: 796, height: 346, rx: 18,
+        fill: "none", stroke: "#3b82f6", "stroke-width": 2,
+      }}));
+      g.appendChild(svgEl("path", {{
+        d: "M 480 422 L 136 422 L 136 716 L 424 716",
+        fill: "none", stroke: "#16a34a", "stroke-width": 2, "marker-end": "url(#token-arrow-green)",
+      }}));
+      g.appendChild(svgEl("text", {{ x: 150, y: 544, fill: "#22c55e", "font-size": 11.5, "font-style": "italic" }},
+        "← static ground-truth bypass"));
+      g.appendChild(svgEl("text", {{ x: 150, y: 560, fill: "#22c55e", "font-size": 11.5, "font-style": "italic" }},
+        "(skips LLM so hard facts"));
+      g.appendChild(svgEl("text", {{ x: 150, y: 576, fill: "#22c55e", "font-size": 11.5, "font-style": "italic" }},
+        "can never be hallucinated)"));
+
+      g.appendChild(svgEl("line", {{
+        x1: 480, y1: 386, x2: 480, y2: 438, stroke: "#16a34a", "stroke-width": 2,
+        "marker-end": "url(#token-arrow-green)",
+      }}));
+      g.appendChild(svgEl("rect", {{
+        x: 250, y: 442, width: 460, height: 44, rx: 10,
+        fill: "var(--surface)", stroke: "var(--muted)", "stroke-dasharray": "6 4", "stroke-width": 1.5,
+      }}));
+      g.appendChild(svgEl("text", {{
+        x: 480, y: 469, "text-anchor": "middle", fill: "var(--text)", "font-size": 13, "font-weight": 600,
+      }}, "Input Guardrails & Bounded Context Packet"));
+
+      g.appendChild(svgEl("line", {{
+        x1: 480, y1: 486, x2: 480, y2: 520, stroke: "#16a34a", "stroke-width": 2,
+        "marker-end": "url(#token-arrow-green)",
+      }}));
+      g.appendChild(svgEl("text", {{ x: 496, y: 508, fill: "#22c55e", "font-size": 12, "font-style": "italic" }},
+        "only block that spends LLM tokens"));
+
+      g.appendChild(svgEl("rect", {{
+        x: 250, y: 524, width: 460, height: 72, rx: 14,
+        fill: "var(--surface)", stroke: "#f97316", "stroke-width": 2.2,
+      }}));
+      g.appendChild(svgEl("text", {{
+        x: 480, y: 551, "text-anchor": "middle", fill: "#f97316", "font-size": 14.5, "font-weight": 700,
+      }}, "LLM Synthesis · TOGAF BAITS & Domain Estimation"));
+      g.appendChild(svgEl("text", {{
+        x: 480, y: 573, "text-anchor": "middle", fill: "var(--muted)", "font-size": 11.5,
+      }}, `Focused lens: ${{active.baitsTarget}} · Domains → Services → Microservices`));
+
+      g.appendChild(svgEl("line", {{
+        x1: 480, y1: 596, x2: 480, y2: 626, stroke: "#16a34a", "stroke-width": 2,
+        "marker-end": "url(#token-arrow-green)",
+      }}));
+      g.appendChild(svgEl("rect", {{
+        x: 250, y: 630, width: 460, height: 44, rx: 10,
+        fill: "var(--surface)", stroke: "var(--muted)", "stroke-dasharray": "6 4", "stroke-width": 1.5,
+      }}));
+      g.appendChild(svgEl("text", {{
+        x: 480, y: 657, "text-anchor": "middle", fill: "var(--text)", "font-size": 13, "font-weight": 600,
+      }}, "Output Guardrails & Schema Validation"));
+
+      g.appendChild(svgEl("line", {{
+        x1: 480, y1: 674, x2: 480, y2: 698, stroke: "#16a34a", "stroke-width": 2,
+        "marker-end": "url(#token-arrow-green)",
+      }}));
+      g.appendChild(svgEl("rect", {{
+        x: 428, y: 702, width: 104, height: 28, rx: 8,
+        fill: "var(--surface)", stroke: "var(--muted)", "stroke-width": 1.6,
+      }}));
+      g.appendChild(svgEl("text", {{
+        x: 480, y: 721, "text-anchor": "middle", fill: "var(--text)", "font-size": 12.5, "font-weight": 700,
+      }}, "reconcile"));
+      g.appendChild(svgEl("text", {{ x: 546, y: 714, fill: "#22c55e", "font-size": 12, "font-style": "italic" }},
+        "static ground truth merges back → Confirmed,"));
+      g.appendChild(svgEl("text", {{ x: 546, y: 729, fill: "#22c55e", "font-size": 12, "font-style": "italic" }},
+        "Shadow Architecture & Documentation Drift"));
+
+      g.appendChild(svgEl("line", {{ x1: 480, y1: 730, x2: 480, y2: 778, stroke: "#16a34a", "stroke-width": 2 }}));
+      g.appendChild(svgEl("line", {{ x1: 170, y1: 778, x2: 790, y2: 778, stroke: "#16a34a", "stroke-width": 2 }}));
+
+      [
+        [170, "2D / 3D Diagrams", "TOGAF BAITS"],
+        [376, "Domain & Microservice Map", "LLM + Static"],
+        [584, "ER Schema & CFG", "Code Deep Dive"],
+        [790, "Specs & Telemetry", "CALM · Structurizr · C4"],
+      ].forEach(([xPos, title, sub]) => {{
+        g.appendChild(svgEl("line", {{
+          x1: xPos, y1: 778, x2: xPos, y2: 808, stroke: "#16a34a", "stroke-width": 1.8,
+          "marker-end": "url(#token-arrow-green)",
+        }}));
+        g.appendChild(svgEl("rect", {{
+          x: xPos - 92, y: 812, width: 184, height: 52, rx: 10,
+          fill: "var(--surface)", stroke: "#10b981", "stroke-width": 1.8,
+        }}));
+        g.appendChild(svgEl("text", {{
+          x: xPos, y: 835, "text-anchor": "middle", fill: "var(--text)", "font-size": 12, "font-weight": 700,
+        }}, title));
+        g.appendChild(svgEl("text", {{
+          x: xPos, y: 852, "text-anchor": "middle", fill: "var(--muted)", "font-size": 10.5,
+        }}, sub));
+      }});
+    }}
+
+    function renderTokenLayerControls() {{
+      const container = document.getElementById("tokenLayerButtons");
+      if (!container) return;
+      container.innerHTML = "";
+      LIFE_OF_A_TOKEN_DATA.layers.forEach((layer) => {{
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "token-btn" + (layer.id === activeTokenLayer ? " active" : "");
+        btn.textContent = layer.label;
+        btn.addEventListener("click", () => {{
+          activeTokenLayer = layer.id;
+          renderTokenLayerControls();
+          renderTokenDiagram();
+          renderTokenInspector();
+        }});
+        container.appendChild(btn);
+      }});
+    }}
+
+    function renderTokenInspector() {{
+      const inspector = document.getElementById("tokenLayerInspector");
+      const baitsBadge = document.getElementById("tokenBaitsBadge");
+      const compBadge = document.getElementById("tokenCompressionBadge");
+      if (!inspector) return;
+      const layer = LIFE_OF_A_TOKEN_DATA.layers.find((l) => l.id === activeTokenLayer) || LIFE_OF_A_TOKEN_DATA.layers[0];
+      if (baitsBadge) baitsBadge.textContent = layer.baitsTarget;
+      if (compBadge) compBadge.textContent = layer.compressionBadge;
+
+      inspector.innerHTML = "";
+      const makeBox = (heading, bodyText, chips, listItems) => {{
+        const box = document.createElement("div");
+        box.className = "token-detail-box";
+        box.style.borderTop = `3px solid ${{layer.accent}}`;
+        const h = document.createElement("h4");
+        h.textContent = heading;
+        box.appendChild(h);
+        if (bodyText) {{
+          const p = document.createElement("p");
+          p.textContent = bodyText;
+          box.appendChild(p);
+        }}
+        if (chips && chips.length) {{
+          const row = document.createElement("div");
+          row.className = "token-chip-row";
+          chips.forEach((c) => {{
+            const span = document.createElement("span");
+            span.className = "token-chip";
+            span.textContent = c;
+            row.appendChild(span);
+          }});
+          box.appendChild(row);
+        }}
+        if (listItems && listItems.length) {{
+          const ul = document.createElement("ul");
+          listItems.forEach((item) => {{
+            const li = document.createElement("li");
+            li.textContent = item;
+            ul.appendChild(li);
+          }});
+          box.appendChild(ul);
+        }}
+        return box;
+      }};
+
+      inspector.appendChild(makeBox(`1. ${{layer.label}} Inputs`, layer.inputs, layer.inputChips, null));
+      inspector.appendChild(makeBox("2. Static Extraction (0 LLM Tokens)", layer.staticExtraction, layer.extractedChips, null));
+      inspector.appendChild(makeBox("3. Validations & Guardrails", null, null, layer.validations));
+      inspector.appendChild(makeBox("4. Language Model Context & Outputs", layer.llmContext, layer.outputs, null));
+    }}
+
+    function renderTokenStages() {{
+      const btnWrap = document.getElementById("tokenStageButtons");
+      const listWrap = document.getElementById("tokenStagesContainer");
+      if (!btnWrap || !listWrap) return;
+
+      btnWrap.innerHTML = "";
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "token-btn" + (activeTokenStage === "all" ? " active" : "");
+      allBtn.textContent = "All 6 Stages";
+      allBtn.addEventListener("click", () => {{
+        activeTokenStage = "all";
+        renderTokenStages();
+      }});
+      btnWrap.appendChild(allBtn);
+
+      LIFE_OF_A_TOKEN_DATA.stages.forEach((st) => {{
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "token-btn" + (activeTokenStage === st.step ? " active" : "");
+        btn.textContent = `${{st.step}}. ${{st.title}}`;
+        btn.addEventListener("click", () => {{
+          activeTokenStage = st.step;
+          renderTokenStages();
+        }});
+        btnWrap.appendChild(btn);
+      }});
+
+      listWrap.innerHTML = "";
+      const visible = activeTokenStage === "all"
+        ? LIFE_OF_A_TOKEN_DATA.stages
+        : LIFE_OF_A_TOKEN_DATA.stages.filter((s) => s.step === activeTokenStage);
+      visible.forEach((st) => {{
+        const card = document.createElement("article");
+        card.className = "token-stage-card";
+        const hdr = document.createElement("div");
+        hdr.className = "row-between";
+        const h4 = document.createElement("h4");
+        h4.textContent = `Stage ${{st.step}}: ${{st.title}}`;
+        const pill = document.createElement("span");
+        pill.className = "pill pill-ok";
+        pill.textContent = st.tokenBudget;
+        hdr.append(h4, pill);
+        card.appendChild(hdr);
+
+        const summary = document.createElement("p");
+        summary.textContent = st.summary;
+        card.appendChild(summary);
+
+        const ul = document.createElement("ul");
+        st.whatHappens.forEach((item) => {{
+          const li = document.createElement("li");
+          li.textContent = item;
+          ul.appendChild(li);
+        }});
+        card.appendChild(ul);
+
+        const out = document.createElement("p");
+        out.className = "muted";
+        out.style.marginBottom = "0";
+        const strong = document.createElement("strong");
+        strong.textContent = "Output: ";
+        out.append(strong, document.createTextNode(st.outputArtifact));
+        card.appendChild(out);
+
+        listWrap.appendChild(card);
+      }});
+    }}
+
+    renderTokenLayerControls();
+    renderTokenDiagram();
+    renderTokenInspector();
+    renderTokenStages();
   </script>
 </body>
 </html>
@@ -1505,6 +2291,7 @@ def main() -> int:
 
     plugins, endpoints = introspect_runtime()
     rendered_svg = render_archify_svg_from_ir(ir, digest)
+    rendered_token_svg = render_life_of_a_token_svg()
     rendered_md = render_readme_md(ir, versions, digest, plugins, endpoints)
     rendered_html = render_readme_html(ir, versions, digest, plugins, endpoints)
     rendered_versions = json.dumps(versions, indent=2) + "\n"
@@ -1513,6 +2300,11 @@ def main() -> int:
         stale: List[str] = []
         if not ARCHIFY_SVG_PATH.exists() or ARCHIFY_SVG_PATH.read_text(encoding="utf-8") != rendered_svg:
             stale.append("docs/archify-system-architecture.svg")
+        if (
+            not LIFE_OF_A_TOKEN_SVG_PATH.exists()
+            or LIFE_OF_A_TOKEN_SVG_PATH.read_text(encoding="utf-8") != rendered_token_svg
+        ):
+            stale.append("docs/life-of-a-token.svg")
         if not README_MD_PATH.exists() or README_MD_PATH.read_text(encoding="utf-8") != rendered_md:
             stale.append("README.md")
         if not README_HTML_PATH.exists() or README_HTML_PATH.read_text(encoding="utf-8") != rendered_html:
@@ -1527,11 +2319,12 @@ def main() -> int:
 
     ARCHIFY_SVG_PATH.parent.mkdir(parents=True, exist_ok=True)
     ARCHIFY_SVG_PATH.write_text(rendered_svg, encoding="utf-8")
+    LIFE_OF_A_TOKEN_SVG_PATH.write_text(rendered_token_svg, encoding="utf-8")
     VERSIONS_PATH.write_text(rendered_versions, encoding="utf-8")
     README_MD_PATH.write_text(rendered_md, encoding="utf-8")
     README_HTML_PATH.write_text(rendered_html, encoding="utf-8")
     print(
-        f"Generated docs/archify-system-architecture.svg, README.md, and readme.html "
+        f"Generated docs/archify-system-architecture.svg, docs/life-of-a-token.svg, README.md, and readme.html "
         f"from Archify IR {latest_ver} (sha256={digest[:16]})"
     )
     return 0

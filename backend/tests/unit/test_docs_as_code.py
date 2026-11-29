@@ -34,4 +34,7 @@ def test_archify_ir_schema_and_evidence_integrity() -> None:
         assert edge["to"] in node_ids
 
     assert (repo_root / "README.md").exists()
-    assert (repo_root / "readme.html").exists()
+    readme_html = (repo_root / "readme.html").read_text(encoding="utf-8")
+    assert 'id="life-of-a-token"' in readme_html
+    assert "LIFE_OF_A_TOKEN_DATA" in readme_html
+    assert 'id="tokenFlowSvg"' in readme_html

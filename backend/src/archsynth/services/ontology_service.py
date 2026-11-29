@@ -18,6 +18,7 @@ from archsynth.plugins.ontology.nvidia_auto_ontology import NvidiaAutoOntologyPl
 from archsynth.plugins.registry import PluginRegistry
 from archsynth.services.auth_service import AuthService
 from archsynth.services.ingestion_service import IngestionService
+from archsynth.services.plugin_service import PluginCatalogService
 from archsynth.services.project_service import ProjectService
 from archsynth.storage.base import Repository
 
@@ -31,11 +32,13 @@ class OntologyService:
         registry: PluginRegistry,
         project_service: ProjectService,
         ingestion_service: IngestionService,
+        plugin_service: Optional[PluginCatalogService] = None,
     ) -> None:
         self._repo = repo
         self._registry = registry
         self._projects = project_service
         self._ingestion = ingestion_service
+        self._plugins = plugin_service
 
     def build_ontology(
         self,
@@ -54,11 +57,18 @@ class OntologyService:
         # Clean rebuild when force_rebuild is requested or when scoped to specific read channels
         existing = None if (force_rebuild or read_channels or code_analyzer) else latest
 
-        engine_name = engine_override or project.config.ontology_engine
+        sys_settings = self._plugins.get_system_settings() if self._plugins is not None else None
+        if engine_override:
+            engine_name = engine_override
+        elif self._plugins is not None and self._plugins.ontology_override_active and sys_settings:
+            engine_name = sys_settings.default_ontology_engine
+        else:
+            engine_name = project.config.ontology_engine
         ont_plugin = self._registry.get_ontology(engine_name)
         llm_plugin = self._registry.get_llm(project.config.llm_provider)
 
-        effective_ont_cfg = dict(project.config.ontology_config)
+        base_rules = sys_settings.ontology_rules.model_dump() if sys_settings else {}
+        effective_ont_cfg = {**base_rules, **project.config.ontology_config}
         if code_analyzer:
             effective_ont_cfg["code_analyzer"] = code_analyzer
 

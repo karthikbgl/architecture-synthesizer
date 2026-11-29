@@ -71,6 +71,27 @@ class UserPreferences(BaseModel):
     show_chat_dock_by_default: bool = True
 
 
+class OntologyRulesConfig(BaseModel):
+    """Super-Admin configurable ontology discovery and grounding rules."""
+
+    enable_llm_enrichment: bool = True
+    auto_link_terms: bool = True
+    use_map_reduce: bool = True
+    min_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
+
+
+class SystemRuntimeSettings(BaseModel):
+    """Super-Admin runtime switches controlling local mode, ontology engine, and rules."""
+
+    local_mode: bool = True
+    require_llm_connectivity_check: bool = True
+    default_ontology_engine: str = Field(
+        default="nvidia_auto_ontology",
+        pattern="^(nvidia_auto_ontology|native_graph)$",
+    )
+    ontology_rules: OntologyRulesConfig = Field(default_factory=OntologyRulesConfig)
+
+
 class UserRecord(BaseModel):
     """Domain representation of an application user."""
 
@@ -131,7 +152,7 @@ class ProjectConfig(BaseModel):
     output_format: str = OutputFormat.JSON.value
     llm_provider: str = "mock"
     llm_config: Dict[str, Any] = Field(default_factory=dict)
-    ontology_engine: str = "native_graph"
+    ontology_engine: str = "nvidia_auto_ontology"
     ontology_config: Dict[str, Any] = Field(default_factory=dict)
     eval_engine: str = "native_eval"
     eval_config: Dict[str, Any] = Field(default_factory=dict)

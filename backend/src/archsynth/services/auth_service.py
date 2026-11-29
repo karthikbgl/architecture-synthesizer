@@ -219,3 +219,58 @@ class AuthService:
         if updated is None:
             raise NotFoundError(f"User {actor.id!r} not found")
         return updated
+
+    def admin_update_user(
+        self,
+        actor: UserRecord,
+        target_user_id: str,
+        *,
+        email: Optional[str] = None,
+        full_name: Optional[str] = None,
+        role: Optional[Role] = None,
+        is_active: Optional[bool] = None,
+        new_password: Optional[str] = None,
+    ) -> UserRecord:
+        """Super-Admin update for user email, name, role, active status, or password reset."""
+        self.require_roles(actor, [Role.ADMIN])
+        existing = self._repo.get_user_by_id(target_user_id)
+        if existing is None:
+            raise NotFoundError(f"User {target_user_id!r} not found")
+        if target_user_id == actor.id and is_active is False:
+            raise ValidationError("You cannot deactivate your own Super Admin account.")
+
+        normalized_email: Optional[str] = None
+        if email is not None:
+            normalized_email = email.strip().lower()
+            if "@" not in normalized_email or len(normalized_email) < 5:
+                raise ValidationError("Invalid email address")
+            owner = self._repo.get_user_by_email(normalized_email)
+            if owner is not None and owner[0].id != target_user_id:
+                raise ConflictError(f"User with email {normalized_email!r} already exists")
+
+        pw_hash: Optional[str] = None
+        if new_password:
+            try:
+                pw_hash = hash_password(new_password)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+
+        updated = self._repo.update_user_profile(
+            target_user_id,
+            email=normalized_email,
+            full_name=full_name.strip() if full_name is not None else None,
+            role=role,
+            is_active=is_active,
+            password_hash=pw_hash,
+        )
+        if updated is None:
+            raise NotFoundError(f"User {target_user_id!r} not found")
+        return updated
+
+    def admin_delete_user(self, actor: UserRecord, target_user_id: str) -> None:
+        """Super-Admin deletion of a user profile (prevents deleting own account)."""
+        self.require_roles(actor, [Role.ADMIN])
+        if target_user_id == actor.id:
+            raise ValidationError("You cannot delete your own Super Admin account.")
+        if not self._repo.delete_user(target_user_id):
+            raise NotFoundError(f"User {target_user_id!r} not found")

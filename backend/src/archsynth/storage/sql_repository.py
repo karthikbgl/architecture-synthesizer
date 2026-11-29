@@ -102,6 +102,28 @@ class SqlRepository:
     def update_user_preferences(self, user_id: str, preferences: UserPreferences) -> Optional[UserRecord]:
         return self.users.update_preferences(user_id, preferences)
 
+    def update_user_profile(
+        self,
+        user_id: str,
+        *,
+        email: Optional[str] = None,
+        full_name: Optional[str] = None,
+        role: Optional[Role] = None,
+        is_active: Optional[bool] = None,
+        password_hash: Optional[str] = None,
+    ) -> Optional[UserRecord]:
+        return self.users.update_profile(
+            user_id,
+            email=email,
+            full_name=full_name,
+            role=role,
+            is_active=is_active,
+            password_hash=password_hash,
+        )
+
+    def delete_user(self, user_id: str) -> bool:
+        return self.users.delete(user_id)
+
     # --- Projects ---
     def create_project(self, project: ProjectRecord, encrypted_config: str) -> ProjectRecord:
         return self.projects.create(project, encrypted_config)

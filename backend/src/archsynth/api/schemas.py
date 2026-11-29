@@ -40,6 +40,14 @@ class UpdateRoleRequest(BaseModel):
     role: Role
 
 
+class AdminUpdateUserRequest(BaseModel):
+    email: Optional[str] = Field(default=None, min_length=5, max_length=255)
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    role: Optional[Role] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+
+
 class CreateProjectRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: str = Field(default="", max_length=2000)

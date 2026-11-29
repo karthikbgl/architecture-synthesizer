@@ -17,6 +17,7 @@ import type {
   Role,
   SourceRecord,
   SynthesisRunRecord,
+  SystemRuntimeSettings,
   TokenResponse,
   TraceRecord,
   UserPreferences,
@@ -122,6 +123,49 @@ export class ApiClient {
     return this.request(`/api/v1/auth/users/${userId}/role`, {
       method: "PATCH",
       body: JSON.stringify({ role }),
+    });
+  }
+
+  adminUpdateUser(
+    userId: string,
+    payload: {
+      email?: string;
+      full_name?: string;
+      role?: Role;
+      is_active?: boolean;
+      password?: string;
+    }
+  ): Promise<UserRecord> {
+    return this.request(`/api/v1/auth/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  adminDeleteUser(userId: string): Promise<void> {
+    return this.request(`/api/v1/auth/users/${userId}`, {
+      method: "DELETE",
+    });
+  }
+
+  getSystemSettings(): Promise<SystemRuntimeSettings> {
+    return this.request("/api/v1/auth/settings");
+  }
+
+  updateSystemSettings(payload: SystemRuntimeSettings): Promise<SystemRuntimeSettings> {
+    return this.request("/api/v1/auth/settings", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  testLlmConnection(
+    llm_provider: string,
+    llm_config: Record<string, unknown>
+  ): Promise<{ ok: boolean; provider: string; message: string }> {
+    return this.request("/api/v1/auth/settings/test-llm", {
+      method: "POST",
+      body: JSON.stringify({ llm_provider, llm_config }),
     });
   }
 

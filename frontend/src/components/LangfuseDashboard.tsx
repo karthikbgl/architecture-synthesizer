@@ -1,15 +1,47 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ObservabilityDashboard, TraceRecord } from "../types/api";
 
 interface LangfuseDashboardProps {
   api: ApiClient;
   projectId?: string;
+  projects?: Array<{ id: string; name: string }>;
 }
 
-export const LangfuseDashboard: React.FC<LangfuseDashboardProps> = ({ api, projectId }) => {
+export const LangfuseDashboard: React.FC<LangfuseDashboardProps> = ({
+  api,
+  projectId,
+  projects = [],
+}) => {
   const [dashboard, setDashboard] = useState<ObservabilityDashboard | null>(null);
   const [selectedTrace, setSelectedTrace] = useState<TraceRecord | null>(null);
+
+  const projectSummaryRows = useMemo(() => {
+    if (projectId || !dashboard) return [];
+    const nameMap = new Map(projects.map((p) => [p.id, p.name]));
+    const buckets = new Map<
+      string,
+      { projectId: string; name: string; traces: number; tokens: number; latencySum: number }
+    >();
+    for (const tr of dashboard.recent_traces) {
+      const pid = tr.project_id || "global";
+      const cur = buckets.get(pid) ?? {
+        projectId: pid,
+        name: nameMap.get(pid) ?? pid,
+        traces: 0,
+        tokens: 0,
+        latencySum: 0,
+      };
+      cur.traces += 1;
+      cur.tokens += tr.total_tokens;
+      cur.latencySum += tr.latency_ms;
+      buckets.set(pid, cur);
+    }
+    return Array.from(buckets.values()).map((b) => ({
+      ...b,
+      avgLatencyMs: Math.round(b.latencySum / Math.max(1, b.traces)),
+    }));
+  }, [projectId, dashboard, projects]);
 
   const refresh = async (): Promise<void> => {
     const data = await api.getObservabilityDashboard(projectId);
@@ -103,6 +135,40 @@ export const LangfuseDashboard: React.FC<LangfuseDashboardProps> = ({ api, proje
           </div>
         ) : null}
       </article>
+
+      {!projectId && projectSummaryRows.length > 0 ? (
+        <article>
+          <header>
+            <h4 style={{ marginBottom: 0 }}>
+              Overall Telemetry by Project ({projectSummaryRows.length})
+            </h4>
+          </header>
+          <div className="overflow-auto">
+            <table className="striped">
+              <thead>
+                <tr>
+                  <th>Project</th>
+                  <th>Traces</th>
+                  <th>Total Tokens</th>
+                  <th>Avg Latency</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projectSummaryRows.map((row) => (
+                  <tr key={row.projectId}>
+                    <td>
+                      <strong>{row.name}</strong>
+                    </td>
+                    <td>{row.traces}</td>
+                    <td>{row.tokens}</td>
+                    <td>{row.avgLatencyMs} ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      ) : null}
 
       <article>
         <header>
