@@ -141,6 +141,6 @@ def test_schemathesis_openapi_fuzzing(container: AppContainer) -> None:
     schema = from_asgi("/openapi.json", app)
     for path in ("/health/live", "/health/ready", "/api/v1/plugins"):
         op = schema[path]["GET"]
-        case = op.make_case()
+        case = op.Case() if hasattr(op, "Case") else op.make_case()
         response = case.call()
         assert response.status_code < 500

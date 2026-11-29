@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Git pre-commit hook managed in version control (.githooks/pre-commit).
+# Enabled via: git config core.hooksPath .githooks
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+exec "$ROOT_DIR/scripts/precommit_gate.sh" --staged

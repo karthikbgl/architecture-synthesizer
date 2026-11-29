@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 from pathlib import Path
 from typing import Dict
@@ -207,7 +208,11 @@ def test_full_api_workflow(
 
 
 def test_cli_end_to_end_local_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    runner = CliRunner(mix_stderr=False)
+    runner = (
+        CliRunner(mix_stderr=False)
+        if "mix_stderr" in inspect.signature(CliRunner.__init__).parameters
+        else CliRunner()
+    )
     db_url = f"sqlite:///{tmp_path / 'cli.db'}"
     monkeypatch.setenv("ARCHSYNTH_ALLOWED_LOCAL_ROOTS", json.dumps([str(tmp_path)]))
     base_args = ["--database-url", db_url]

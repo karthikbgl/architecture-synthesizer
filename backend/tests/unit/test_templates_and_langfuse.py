@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 from pathlib import Path
 from typing import Any, Dict
@@ -200,7 +201,11 @@ def test_template_spin_off_and_langfuse_dashboard_api_and_cli(
     assert client.delete(f"/api/v1/templates/{tpl_id}", headers=architect_headers).status_code == 204
 
     # CLI parity for templates & observability
-    runner = CliRunner(mix_stderr=False)
+    runner = (
+        CliRunner(mix_stderr=False)
+        if "mix_stderr" in inspect.signature(CliRunner.__init__).parameters
+        else CliRunner()
+    )
     db_url = f"sqlite:///{tmp_path / 'tpl_cli.db'}"
     base = ["--database-url", db_url]
     assert runner.invoke(cli_app, [*base, "template", "list"]).exit_code == 0
