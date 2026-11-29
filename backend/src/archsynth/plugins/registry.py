@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, TypeVar, cast
+from typing import Any, Dict, List, Optional, Sequence, TypeVar, cast
 
 from archsynth.domain.errors import PluginError
 from archsynth.plugins.base import (
@@ -122,7 +122,7 @@ class PluginRegistry:
     def load_entry_points(self) -> int:
         """Discover and register third-party plugins advertised via Python entry_points."""
         loaded = 0
-        all_eps = importlib.metadata.entry_points()
+        all_eps: Any = importlib.metadata.entry_points()
         for category, group in ENTRY_POINT_GROUPS.items():
             if hasattr(all_eps, "select"):
                 group_eps = list(all_eps.select(group=group))

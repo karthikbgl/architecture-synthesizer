@@ -3,18 +3,22 @@ import userEvent from "@testing-library/user-event";
 import mermaid from "mermaid";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
+import { ApiKeyHelp } from "../components/ApiKeyHelp";
 import { ArchitectureDiagram } from "../components/ArchitectureDiagram";
 import { ArchitectureLensPanel } from "../components/ArchitectureLensPanel";
 import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "../components/DiagramConfigPanel";
 import { GenerationProgress } from "../components/GenerationProgress";
 import { DEFAULT_GUARDRAILS, GuardrailsPanel } from "../components/GuardrailsPanel";
 import { JourneyBuilder } from "../components/JourneyBuilder";
+import { LangfuseDashboard } from "../components/LangfuseDashboard";
+import type { ApiClient } from "../api/client";
 import { MermaidView, parseMermaidFallback } from "../components/MermaidView";
 import { Mindwalk3DView } from "../components/Mindwalk3DView";
 import { Orbis3DArchitectureView } from "../components/Orbis3DArchitectureView";
 import { OutputPreview } from "../components/OutputPreview";
 import { PluginConfigForm } from "../components/PluginConfigForm";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { UserPreferencesPanel } from "../components/UserPreferencesPanel";
 import type { PluginDescriptor, SynthesisRunRecord, WorkflowNodeSpec } from "../types/api";
 import { simplifyArchitectureGraph } from "../utils/diagramSimplify";
 import {
@@ -452,12 +456,19 @@ describe("PluginConfigForm & OutputPreview", () => {
 
     await user.click(screen.getByLabelText("Redact PII & Secrets"));
     await user.click(screen.getByLabelText("Enforce Architecture Scope"));
+    await user.click(screen.getByLabelText("Gate 1: Ingestion Scrubbing & RBAC"));
+    await user.click(screen.getByLabelText("Gate 3: Context Isolation & Sanitizer"));
     await user.click(screen.getByLabelText("Require Ontology Grounding Citations"));
     await user.clear(screen.getByLabelText("Max Response Length"));
     await user.type(screen.getByLabelText("Max Response Length"), "1200");
     await user.click(screen.getByLabelText("Enable LLM Guardrails"));
     rerender(<GuardrailsPanel value={cfg} onChange={onChange} />);
     expect(cfg.enabled).toBe(false);
+
+    const { rerender: rerenderHelp } = render(<ApiKeyHelp provider="openai" />);
+    expect(screen.getByText("OPENAI_API_KEY")).toBeInTheDocument();
+    rerenderHelp(<ApiKeyHelp />);
+    expect(screen.getByText("ANTHROPIC_API_KEY")).toBeInTheDocument();
   });
 
   it("animates live generation stages and elapsed timer in GenerationProgress", () => {
@@ -890,5 +901,112 @@ describe("PluginConfigForm & OutputPreview", () => {
     renderSpy.mockRestore();
     clickSpy.mockRestore();
     vi.unstubAllGlobals();
+  });
+
+  it("renders LangfuseDashboard empty and populated telemetry states plus DiagramConfigPanel defaults", async () => {
+    const user = userEvent.setup();
+    const getObservabilityDashboard = vi
+      .fn()
+      .mockResolvedValueOnce({
+        telemetry_provider: "langfuse",
+        langfuse_configured: false,
+        langfuse_host: "",
+        total_traces: 0,
+        total_generations: 0,
+        total_tokens: 0,
+        avg_latency_ms: 0,
+        error_rate: 0,
+        avg_scores: {},
+        recent_traces: [],
+      })
+      .mockResolvedValueOnce({
+        telemetry_provider: "langfuse",
+        langfuse_configured: true,
+        langfuse_host: "https://cloud.langfuse.com",
+        total_traces: 2,
+        total_generations: 3,
+        total_tokens: 1200,
+        avg_latency_ms: 210,
+        error_rate: 0.1,
+        avg_scores: { groundedness: 0.96 },
+        recent_traces: [
+          {
+            id: "tr-1",
+            name: "synthesize",
+            orchestrator: "",
+            llm_provider: "",
+            llm_model: "",
+            template_id: "",
+            total_tokens: 800,
+            latency_ms: 190,
+            langfuse_synced: true,
+            spans: [{ id: "sp-1", name: "plan", span_type: "generation", latency_ms: 90, prompt_tokens: 500, completion_tokens: 300 }],
+            scores: [],
+          },
+          {
+            id: "tr-2",
+            name: "chat",
+            orchestrator: "langgraph",
+            llm_provider: "openai",
+            llm_model: "gpt-4o",
+            template_id: "c4-default",
+            total_tokens: 400,
+            latency_ms: 230,
+            langfuse_synced: false,
+            spans: [],
+            scores: [],
+          },
+        ],
+      });
+
+    const apiMock = { getObservabilityDashboard } as unknown as ApiClient;
+    render(<LangfuseDashboard api={apiMock} projectId="proj-1" />);
+    await waitFor(() => expect(screen.getByText(/No traces captured yet/i)).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Refresh Telemetry" }));
+    await waitFor(() => expect(screen.getByText(/Open Langfuse UI/i)).toBeInTheDocument());
+    expect(screen.getByText(/groundedness: 0.96/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "chat" }));
+    expect(screen.getByText(/Trace Detail: chat/i)).toBeInTheDocument();
+
+    const onCfg = vi.fn();
+    const { rerender: rerenderCfg } = render(<DiagramConfigPanel onChange={onCfg} />);
+    rerenderCfg(
+      <DiagramConfigPanel
+        value={{
+          ...DEFAULT_DIAGRAM_CONFIG,
+          framework: "unknown" as unknown as "c4",
+          visualizer_3d: undefined,
+          detail_level: undefined,
+        }}
+        onChange={onCfg}
+      />
+    );
+    await user.selectOptions(screen.getByLabelText("Diagram Detail Level"), "detailed");
+    expect(onCfg).toHaveBeenCalled();
+
+    render(<GuardrailsPanel onChange={vi.fn()} />);
+
+    const updatePreferences = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Save failed"))
+      .mockRejectedValueOnce("non-error");
+    render(
+      <UserPreferencesPanel
+        api={{ updatePreferences } as unknown as ApiClient}
+        user={{
+          id: "u-2",
+          email: "arch@example.com",
+          full_name: "Maya Architect",
+          role: "architect",
+          is_active: true,
+        }}
+        onUpdated={vi.fn()}
+      />
+    );
+    await user.click(screen.getByRole("button", { name: "Save Preferences" }));
+    await waitFor(() => expect(screen.getByText("Save failed")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Save Preferences" }));
+    await waitFor(() => expect(screen.getByText("Failed to save preferences")).toBeInTheDocument());
   });
 });

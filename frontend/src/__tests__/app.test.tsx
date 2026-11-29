@@ -555,6 +555,8 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getAllByRole("button", { name: "Force Regenerate" })[0]);
     await user.click(screen.getAllByRole("button", { name: /Publish \(local_storage\)/i })[0]);
 
+    await user.click(screen.getByRole("button", { name: "Hide Chat Dock" }));
+    await user.click(screen.getByRole("button", { name: "Show Chat Dock" }));
     const leftSplitter = screen.getByRole("separator", { name: "Resize left sidebar" });
     const rightSplitter = screen.getByRole("separator", { name: "Resize right chat panel" });
     fireEvent.mouseDown(leftSplitter);
