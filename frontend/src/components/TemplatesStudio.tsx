@@ -197,6 +197,7 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
               >
                 <option value="yaml">YAML</option>
                 <option value="json">JSON</option>
+                <option value="markdown">Markdown (.md)</option>
               </select>
               <select
                 aria-label="Template LLM Provider"

@@ -7,7 +7,7 @@ from typing import List
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 
 from archsynth.api.deps import get_container, get_current_user
-from archsynth.api.schemas import CreateSourceRequest
+from archsynth.api.schemas import CreateSourceRequest, UpdateSourceRequest
 from archsynth.container import AppContainer
 from archsynth.domain.models import SourceRecord, UserRecord
 
@@ -55,6 +55,23 @@ def list_sources(
     container: AppContainer = Depends(get_container),
 ) -> List[SourceRecord]:
     return container.sources.list_sources(current_user, project_id)
+
+
+@router.patch("/{source_id}", response_model=SourceRecord)
+def update_source(
+    project_id: str,
+    source_id: str,
+    payload: UpdateSourceRequest,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> SourceRecord:
+    return container.sources.update_source(
+        actor=current_user,
+        project_id=project_id,
+        source_id=source_id,
+        label=payload.label,
+        config=payload.config,
+    )
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)

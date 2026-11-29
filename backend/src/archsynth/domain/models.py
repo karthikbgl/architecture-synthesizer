@@ -38,6 +38,7 @@ class OutputFormat(str, Enum):
 
     JSON = "json"
     YAML = "yaml"
+    MARKDOWN = "markdown"
 
 
 class UserPreferences(BaseModel):
@@ -48,8 +49,10 @@ class UserPreferences(BaseModel):
     default_lens: str = Field(
         default="solution_architect",
         pattern=(
-            "^(solution_architect|enterprise_architect|security_architect|"
-            "data_architect|information_architect|cloud_platform_architect)$"
+            "^(solution_architect|enterprise_architect|database_architect|security_architect|"
+            "data_architect|information_architect|infrastructure_architect|cloud_platform_architect|"
+            "frontend_architect|backend_architect|event_driven_architect|api_integration_architect|"
+            "ai_ml_architect|devops_observability_architect)$"
         ),
     )
     default_diagram_framework: str = Field(
@@ -61,7 +64,10 @@ class UserPreferences(BaseModel):
         pattern="^(orbis|mindwalk|treesitter_networkx)$",
     )
     default_output_target: str = Field(default=OutputTarget.CALM.value)
-    default_output_format: str = Field(default=OutputFormat.JSON.value, pattern="^(json|yaml)$")
+    default_output_format: str = Field(
+        default=OutputFormat.JSON.value,
+        pattern="^(json|yaml|markdown)$",
+    )
     show_chat_dock_by_default: bool = True
 
 

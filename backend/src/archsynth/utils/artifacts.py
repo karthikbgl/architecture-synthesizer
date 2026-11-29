@@ -559,6 +559,9 @@ def build_architecture_artifacts(
                 "parent_id": e.parent_id,
                 "certified": e.certified,
                 "provenance": e.provenance[:3],
+                "code_evidence": e.code_evidence[:6],
+                "doc_evidence": e.doc_evidence[:6],
+                "drift_status": e.drift_status.value,
                 "metadata": e.attributes,
             }
             for e in ontology.entities
@@ -570,10 +573,17 @@ def build_architecture_artifacts(
                 "target_id": r.target_id,
                 "predicate": r.predicate.value,
                 "protocol": r.protocol,
+                "code_evidence": r.code_evidence[:4],
+                "doc_evidence": r.doc_evidence[:4],
+                "drift_status": r.drift_status.value,
             }
             for r in ontology.relations
         ],
     }
+    if ontology.metadata.get("drift_report"):
+        bundle["drift_report"] = ontology.metadata["drift_report"]
+    if ontology.metadata.get("fact_manifest"):
+        bundle["fact_manifest"] = ontology.metadata["fact_manifest"]
     if architecture_lens:
         bundle["architecture_lens"] = architecture_lens
     return bundle

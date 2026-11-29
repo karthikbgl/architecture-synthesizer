@@ -2,7 +2,10 @@ import type {
   ArchitectureOntology,
   ChatMessageRecord,
   ChatModifyArtifactResponse,
+  ControlFlowGraph,
   DualArmBenchmarkReport,
+  EntityDeepDiveReport,
+  LensClassificationReport,
   ObservabilityDashboard,
   OntologyValidationReport,
   PluginCatalog,
@@ -179,6 +182,17 @@ export class ApiClient {
     });
   }
 
+  updateSource(
+    projectId: string,
+    sourceId: string,
+    payload: { label?: string; config?: Record<string, unknown> }
+  ): Promise<SourceRecord> {
+    return this.request(`/api/v1/projects/${projectId}/sources/${sourceId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
   deleteSource(projectId: string, sourceId: string): Promise<void> {
     return this.request(`/api/v1/projects/${projectId}/sources/${sourceId}`, {
       method: "DELETE",
@@ -224,6 +238,17 @@ export class ApiClient {
     });
   }
 
+  certifyEntitiesBatch(
+    projectId: string,
+    entityIds: string[],
+    certified = true
+  ): Promise<ArchitectureOntology> {
+    return this.request(`/api/v1/projects/${projectId}/ontology/entities/certify-batch`, {
+      method: "POST",
+      body: JSON.stringify({ entity_ids: entityIds, certified }),
+    });
+  }
+
   addBusinessTerm(
     projectId: string,
     term: string,
@@ -237,6 +262,19 @@ export class ApiClient {
 
   nvidiaReadiness(projectId: string): Promise<Record<string, unknown>> {
     return this.request(`/api/v1/projects/${projectId}/ontology/nvidia/readiness`);
+  }
+
+  getEntityCfg(projectId: string, entityId: string): Promise<ControlFlowGraph> {
+    return this.request(
+      `/api/v1/projects/${projectId}/ontology/entities/${encodeURIComponent(entityId)}/cfg`
+    );
+  }
+
+  deepDiveEntity(projectId: string, entityId: string): Promise<EntityDeepDiveReport> {
+    return this.request(
+      `/api/v1/projects/${projectId}/ontology/entities/${encodeURIComponent(entityId)}/deep-dive`,
+      { method: "POST" }
+    );
   }
 
   // Evals
@@ -279,6 +317,12 @@ export class ApiClient {
         architecture_lens: options?.architecture_lens,
         code_analyzer: options?.code_analyzer,
       }),
+    });
+  }
+
+  classifyLenses(projectId: string): Promise<LensClassificationReport> {
+    return this.request(`/api/v1/projects/${projectId}/synthesis/classify-lenses`, {
+      method: "POST",
     });
   }
 

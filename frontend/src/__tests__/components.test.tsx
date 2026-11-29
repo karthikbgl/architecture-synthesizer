@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { ApiKeyHelp } from "../components/ApiKeyHelp";
 import { ArchitectureDiagram } from "../components/ArchitectureDiagram";
+import { ArchitectureDriftPanel } from "../components/ArchitectureDriftPanel";
 import { ArchitectureHierarchyExplorer } from "../components/ArchitectureHierarchyExplorer";
 import { ArchitectureLensPanel } from "../components/ArchitectureLensPanel";
 import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "../components/DiagramConfigPanel";
@@ -15,6 +16,7 @@ import { LangfuseDashboard } from "../components/LangfuseDashboard";
 import type { ApiClient } from "../api/client";
 import { MermaidView, parseMermaidFallback } from "../components/MermaidView";
 import { Mindwalk3DView } from "../components/Mindwalk3DView";
+import { OntologyEvalPanel } from "../components/OntologyEvalPanel";
 import { Orbis3DArchitectureView } from "../components/Orbis3DArchitectureView";
 import { OutputPreview } from "../components/OutputPreview";
 import { PluginConfigForm } from "../components/PluginConfigForm";
@@ -730,6 +732,43 @@ describe("PluginConfigForm & OutputPreview", () => {
     const onGenerateAll = vi.fn(async () => {});
 
     const onChangeCodeAnalyzer = vi.fn();
+    const onClassifyLenses = vi.fn(async () => {});
+    const sampleClassifications = {
+      category: "TOGAF BAITS",
+      categories: ["Business", "Application", "Information", "Technology", "Security"],
+      classified_by: "llm:openai",
+      applicable_count: 2,
+      total_lenses: 14,
+      lenses: [
+        {
+          lens_id: "solution_architect" as const,
+          category: "Application",
+          title: "Solution Architecture",
+          applicable: true,
+          priority: "primary" as const,
+          rationale: "Core multi-service app",
+          source: "llm:openai",
+        },
+        {
+          lens_id: "frontend_architect" as const,
+          category: "Application",
+          title: "Front End",
+          applicable: true,
+          priority: "secondary" as const,
+          rationale: "React SPA discovered",
+          source: "llm:openai",
+        },
+        {
+          lens_id: "information_architect" as const,
+          category: "Information",
+          title: "Information Architecture",
+          applicable: false,
+          priority: "not_applicable" as const,
+          rationale: "No glossary terms yet",
+          source: "llm:openai",
+        },
+      ],
+    };
     const { rerender } = render(
       <ArchitectureLensPanel
         selectedLens="solution_architect"
@@ -737,7 +776,7 @@ describe("PluginConfigForm & OutputPreview", () => {
         generatedLenses={new Set(["solution_architect", "data_architect"])}
         showAllRuns={false}
         onToggleShowAllRuns={onToggleShowAllRuns}
-        totalRunCount={6}
+        totalRunCount={14}
         selectedChannels={["code", "document", "diagram", "conversation"]}
         onToggleChannel={onToggleChannel}
         codeAnalyzer="static_ast"
@@ -745,22 +784,44 @@ describe("PluginConfigForm & OutputPreview", () => {
         configuredTarget="calm"
         configuredFormat="json"
         isSynthesizing={false}
+        lensClassifications={sampleClassifications}
+        onClassifyLenses={onClassifyLenses}
         onGenerateAll={onGenerateAll}
       />
     );
 
-    expect(screen.getByText(/Step 4 · Architecture Lens/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 \/ 6 Personas Ready/i)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Solution Architect/i })).toBeChecked();
+    expect(screen.getByText(/Application · Solution Architecture/i)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Solution Architecture/i })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Enterprise Architecture/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Database Architecture/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Security Architecture/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Data Architecture/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Information Architecture/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Infrastructure Architecture/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Cloud Architecture/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Front End/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Back End/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Event-Driven & Messaging/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /API & Integration/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /AI & ML \/ Agents/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /DevOps & Observability/i })).toBeInTheDocument();
+
+    // Filter by BAITS domain, Applicable toggle, and trigger Auto-Classify with LLM
+    await user.click(screen.getByRole("button", { name: "I · Information" }));
+    expect(screen.queryByRole("radio", { name: /Front End/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "All BAITS" }));
+    await user.click(screen.getByRole("button", { name: /Applicable \(2\)/i }));
+    expect(screen.queryByRole("radio", { name: /Information Architecture/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /All \(14\)/i }));
+    expect(screen.getByRole("radio", { name: /Information Architecture/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Auto-Classify with LLM/i }));
+    expect(onClassifyLenses).toHaveBeenCalledTimes(1);
+
+    // Expand Options to exercise analyzer, All Generated toggle, and Read Channels
+    await user.click(screen.getByText(/Options · 2\/14 Ready/i));
     await user.selectOptions(screen.getByLabelText("Source Code Analyzer"), "treesitter_networkx");
     expect(onChangeCodeAnalyzer).toHaveBeenCalledWith("treesitter_networkx");
-    expect(screen.getByRole("radio", { name: /Enterprise Architect/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Security Architect/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Data Architect/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Information Architect/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Cloud & Platform Architect/i })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /All Personas \(6\)/i }));
+    await user.click(screen.getByRole("button", { name: /All Generated \(14\)/i }));
     expect(onToggleShowAllRuns).toHaveBeenCalledWith(true);
 
     rerender(
@@ -770,7 +831,7 @@ describe("PluginConfigForm & OutputPreview", () => {
         generatedLenses={new Set(["solution_architect", "data_architect"])}
         showAllRuns={true}
         onToggleShowAllRuns={onToggleShowAllRuns}
-        totalRunCount={6}
+        totalRunCount={14}
         selectedChannels={["code", "document"]}
         onToggleChannel={onToggleChannel}
         configuredTarget="calm"
@@ -780,13 +841,13 @@ describe("PluginConfigForm & OutputPreview", () => {
       />
     );
 
-    await user.click(screen.getByRole("radio", { name: /Security Architect/i }));
+    await user.click(screen.getByRole("radio", { name: /Security Architecture/i }));
     expect(onSelectLens).toHaveBeenCalledWith("security_architect");
     expect(onToggleShowAllRuns).toHaveBeenCalledWith(false);
 
-    await user.click(screen.getByRole("button", { name: /Generate All 6 Personas/i }));
+    await user.click(screen.getByRole("button", { name: "Generate All" }));
     expect(onGenerateAll).toHaveBeenCalledWith(undefined, undefined, false, false);
-    await user.click(screen.getByRole("button", { name: "Active Persona" }));
+    await user.click(screen.getByRole("button", { name: "Active Lens" }));
     expect(onToggleShowAllRuns).toHaveBeenCalledWith(false);
     await user.click(screen.getByLabelText("Diagrams"));
     expect(onToggleChannel).toHaveBeenCalledWith("diagram");
@@ -1342,5 +1403,209 @@ describe("PluginConfigForm & OutputPreview", () => {
     // Empty state
     rerender(<ArchitectureHierarchyExplorer title="Empty" nodes={[]} edges={[]} />);
     expect(screen.getByText(/No architecture structures parsed yet/i)).toBeInTheDocument();
+  });
+
+  it("renders ArchitectureDriftPanel filters and RecursiveStructureDrawer CFG + Deep-Dive", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <ArchitectureDriftPanel
+        report={{
+          confirmed_count: 1,
+          undocumented_reality_count: 1,
+          documentation_drift_count: 1,
+          unverified_count: 0,
+          drift_score: 0.667,
+          findings: [
+            {
+              entity_id: "e-redis",
+              entity_name: "Redis",
+              kind: "data_asset",
+              status: "documentation_drift",
+              summary: "Claimed in README but missing in code.",
+              code_evidence: [],
+              doc_evidence: ["README.md"],
+            },
+            {
+              entity_id: "e-twilio",
+              entity_name: "Twilio",
+              kind: "system",
+              status: "undocumented_reality",
+              summary: "Found in code but missing in docs.",
+              code_evidence: ["backend/pyproject.toml"],
+              doc_evidence: [],
+            },
+            {
+              entity_id: "e-stripe",
+              entity_name: "Stripe",
+              kind: "system",
+              status: "confirmed",
+              summary: "Confirmed by both code and docs.",
+              code_evidence: ["backend/orders.py"],
+              doc_evidence: ["docs/adr/004.md"],
+            },
+          ],
+        }}
+        onSelectEntity={onSelect}
+      />
+    );
+    expect(screen.getByLabelText("Architecture Drift and Evidence Reconciliation")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Doc Drift \(1\)/i }));
+    await user.click(screen.getByRole("button", { name: "Redis" }));
+    expect(onSelect).toHaveBeenCalledWith("e-redis");
+    await user.click(screen.getByRole("button", { name: /Shadow Reality \(1\)/i }));
+    await user.click(screen.getByRole("button", { name: /Confirmed \(1\)/i }));
+    await user.click(screen.getByRole("button", { name: /All \(3\)/i }));
+
+    render(
+      <ArchitectureDriftPanel
+        report={{
+          confirmed_count: 0,
+          undocumented_reality_count: 0,
+          documentation_drift_count: 0,
+          unverified_count: 0,
+          drift_score: 0,
+          findings: [],
+        }}
+      />
+    );
+    expect(screen.getByText(/No findings in this category/i)).toBeInTheDocument();
+
+    const apiMock = {
+      getEntityCfg: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("CFG parse timeout"))
+        .mockResolvedValue({
+          entity_id: "mod-1",
+          entity_name: "orders.py",
+          source_path: "backend/orders.py",
+          language: "python",
+          nodes: [{ id: "n1", label: "Entry", kind: "entry", line_start: 1, line_end: 1, calls: [] }],
+          edges: [],
+          mermaid: 'flowchart TD\n  n1(["Entry"])',
+          cyclomatic_complexity: 4,
+          branch_count: 2,
+          loop_count: 1,
+          exception_handlers: 1,
+          io_in_loop_warnings: ["Line 5: potential I/O inside loop"],
+        }),
+      deepDiveEntity: vi.fn().mockResolvedValue({
+        entity_id: "mod-1",
+        entity_name: "orders.py",
+        source_path: "backend/orders.py",
+        summary: "Handles order lifecycle with retry guard.",
+        business_logic: ["Creates orders"],
+        state_transitions: ["n1 -> n2"],
+        error_handling: ["1 handler"],
+        risks_and_hotspots: ["Line 5: potential I/O inside loop"],
+        callers: ["Gateway"],
+        callees: ["OrdersDB"],
+        cfg: {
+          entity_id: "mod-1",
+          entity_name: "orders.py",
+          source_path: "backend/orders.py",
+          language: "python",
+          nodes: [{ id: "n1", label: "Entry", kind: "entry", line_start: 1, line_end: 1, calls: [] }],
+          edges: [],
+          mermaid: 'flowchart TD\n  n1(["Entry"])',
+          cyclomatic_complexity: 4,
+          branch_count: 2,
+          loop_count: 1,
+          exception_handlers: 1,
+          io_in_loop_warnings: [],
+        },
+      }),
+    } as unknown as ApiClient;
+
+    render(
+      <ArchitectureHierarchyExplorer
+        title="Orders"
+        nodes={[
+          {
+            id: "mod-1",
+            name: "orders.py",
+            kind: "component",
+            code_evidence: ["backend/orders.py"],
+            doc_evidence: ["README.md"],
+            drift_status: "confirmed",
+            metadata: {
+              cfg_metrics: { cyclomatic_complexity: 4, branch_count: 2, loop_count: 1 },
+              db_schema: {
+                table_name: "orders",
+                dialect: "SQLAlchemy ORM",
+                columns: [
+                  { name: "id", data_type: "UUID", primary_key: true, nullable: false },
+                  { name: "user_id", data_type: "UUID", foreign_key: "users.id", nullable: false, unique: true },
+                ],
+              },
+              database_schemas: {
+                table_count: 1,
+                tables: [
+                  {
+                    table_name: "orders",
+                    dialect: "SQLAlchemy ORM",
+                    columns: [{ name: "id", data_type: "UUID", primary_key: true }],
+                  },
+                ],
+                er_mermaid: "erDiagram\n  orders {\n    UUID id PK\n  }",
+              },
+            },
+          },
+        ]}
+        edges={[]}
+        api={apiMock}
+        projectId="proj-1"
+      />
+    );
+    expect(screen.getByLabelText("Database schema for orders")).toBeInTheDocument();
+    expect(screen.getByLabelText("Discovered Database Schemas")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Control Flow (CFG)" }));
+    await waitFor(() => expect(screen.getByText(/CFG parse timeout/i)).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Control Flow (CFG)" }));
+    await waitFor(() => expect(apiMock.getEntityCfg).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole("button", { name: "Deep-Dive Analysis" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Handles order lifecycle with retry guard/i)).toBeInTheDocument()
+    );
+
+    // Read-only OntologyEvalPanel with drift report
+    render(
+      <OntologyEvalPanel
+        api={apiMock}
+        projectId="proj-1"
+        editable={false}
+        ontology={{
+          project_id: "proj-1",
+          project_name: "Orders",
+          version: 2,
+          engine: "native_graph",
+          entities: [
+            {
+              id: "e1",
+              name: "Orders API",
+              kind: "container",
+              description: "Core API",
+              technology: "FastAPI",
+              certified: true,
+              confidence: 1,
+            },
+          ],
+          relations: [],
+          business_terms: [],
+          metadata: {
+            drift_report: {
+              confirmed_count: 1,
+              undocumented_reality_count: 0,
+              documentation_drift_count: 0,
+              unverified_count: 0,
+              drift_score: 0,
+              findings: [],
+            },
+          },
+        }}
+        onOntologyUpdated={vi.fn()}
+      />
+    );
+    expect(screen.getAllByText(/Orders API/i).length).toBeGreaterThan(0);
   });
 });

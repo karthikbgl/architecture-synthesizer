@@ -54,6 +54,10 @@ class Repository(Protocol):
 
     def list_sources(self, project_id: str) -> List[Tuple[SourceRecord, str]]: ...
 
+    def update_source(
+        self, project_id: str, source_id: str, label: str, encrypted_config: str
+    ) -> Optional[SourceRecord]: ...
+
     def delete_source(self, project_id: str, source_id: str) -> bool: ...
 
     # Chat

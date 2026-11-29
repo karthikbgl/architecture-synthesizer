@@ -125,6 +125,11 @@ class SqlRepository:
     def list_sources(self, project_id: str) -> List[Tuple[SourceRecord, str]]:
         return self.sources.list_by_project(project_id)
 
+    def update_source(
+        self, project_id: str, source_id: str, label: str, encrypted_config: str
+    ) -> Optional[SourceRecord]:
+        return self.sources.update(project_id, source_id, label, encrypted_config)
+
     def delete_source(self, project_id: str, source_id: str) -> bool:
         return self.sources.delete(project_id, source_id)
 

@@ -445,6 +445,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                         <select value={newFormat} onChange={(e) => setNewFormat(e.target.value)}>
                           <option value="json">JSON</option>
                           <option value="yaml">YAML</option>
+                          <option value="markdown">Markdown (.md)</option>
                         </select>
                       </label>
                     </div>

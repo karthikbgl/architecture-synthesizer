@@ -162,7 +162,11 @@ def build_default_registry(
     from archsynth.plugins.outputs.calm import CalmOutputPlugin
     from archsynth.plugins.outputs.ontology_graph import OntologyGraphOutputPlugin
     from archsynth.plugins.outputs.structurizr import StructurizrOutputPlugin
-    from archsynth.plugins.serializers.formats import JsonSerializerPlugin, YamlSerializerPlugin
+    from archsynth.plugins.serializers.formats import (
+        JsonSerializerPlugin,
+        MarkdownSerializerPlugin,
+        YamlSerializerPlugin,
+    )
     from archsynth.plugins.sources.confluence import ConfluenceSourcePlugin
     from archsynth.plugins.sources.conversational import ConversationalSourcePlugin
     from archsynth.plugins.sources.diagram import DiagramSourcePlugin
@@ -215,6 +219,7 @@ def build_default_registry(
         # Serializers
         JsonSerializerPlugin(),
         YamlSerializerPlugin(),
+        MarkdownSerializerPlugin(),
         # Workflow Template Engines (LangGraph & LangChain)
         LangGraphWorkflowPlugin(),
         LangChainWorkflowPlugin(),

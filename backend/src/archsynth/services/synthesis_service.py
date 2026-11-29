@@ -21,6 +21,7 @@ from archsynth.storage.base import Repository
 from archsynth.utils.architecture_lenses import (
     ARCHITECTURE_LENSES,
     apply_lens_diagram_config,
+    classify_architecture_lenses,
     get_architecture_lens,
 )
 from archsynth.utils.artifact_editor import (
@@ -361,11 +362,14 @@ class SynthesisService:
             formatter = self._registry.get_output(run.output_target)
             try:
                 parsed = loads_data(new_rendered, run.output_format)
-                validation_errors = (
-                    formatter.validate_output(parsed)
-                    if isinstance(parsed, dict)
-                    else ["Top-level architecture specification must be a JSON/YAML object."]
-                )
+                if run.output_format == "markdown":
+                    validation_errors = []
+                else:
+                    validation_errors = (
+                        formatter.validate_output(parsed)
+                        if isinstance(parsed, dict)
+                        else ["Top-level architecture specification must be a JSON/YAML object."]
+                    )
             except Exception as exc:
                 validation_errors = [f"Invalid {run.output_format.upper()} syntax: {exc}"]
 
@@ -571,3 +575,26 @@ class SynthesisService:
         updated_summary["storage_publication"] = pub_result
         updated_run = run.model_copy(update={"summary": updated_summary})
         return self._repo.update_synthesis_run(updated_run) or updated_run
+
+    def classify_project_lenses(
+        self,
+        actor: UserRecord,
+        project_id: str,
+    ) -> Dict[str, Any]:
+        """Run static + LLM Architecture lens applicability & semantic-tier classification."""
+        AuthService.require_roles(actor, [Role.ADMIN, Role.ARCHITECT, Role.VIEWER])
+        project = self._projects.get_project(actor, project_id, include_secrets=True)
+        try:
+            ontology = self._ontology.get_ontology(actor, project_id)
+        except NotFoundError:
+            ontology = self._ontology.build_ontology(actor, project_id)
+
+        llm_provider = self._registry.get_llm(project.config.llm_provider)
+        report = classify_architecture_lenses(
+            ontology,
+            llm_provider=llm_provider,
+            llm_config=project.config.llm_config,
+        )
+        ontology.metadata["lens_classifications"] = report
+        self._repo.save_ontology(ontology)
+        return report

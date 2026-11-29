@@ -32,3 +32,16 @@ class YamlSerializerPlugin(SerializerPlugin):
 
     def serialize(self, payload: Dict[str, Any]) -> str:
         return dumps_data(payload, fmt="yaml")
+
+
+class MarkdownSerializerPlugin(SerializerPlugin):
+    """Serializes architecture specifications as structured GitHub-flavored Markdown."""
+
+    name = "markdown"
+    display_name = "Markdown"
+    description = "Structured, human-readable Markdown specification (.md)."
+    media_type = "text/markdown"
+    file_extension = ".md"
+
+    def serialize(self, payload: Dict[str, Any]) -> str:
+        return dumps_data(payload, fmt="markdown")

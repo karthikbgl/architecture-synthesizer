@@ -46,9 +46,10 @@ STAGE1_MAP_SYSTEM_PROMPT = (
 
 STAGE2_REDUCE_SYSTEM_PROMPT = (
     "You are a principal enterprise architect synthesizing a system-wide architecture from Stage-1 "
-    "per-service JSON summaries and root README/ADR context (no raw source code). "
-    "Return ONLY strict JSON with keys: "
-    "'system_purpose' (string), 'entities' (list of {name, kind, description, technology}), "
+    "per-service JSON summaries, deterministic Fact Manifest tags, and root README/ADR priors (no raw code). "
+    "Reconcile documented business intent with parsed code facts and cite dual provenance when available. "
+    "Return ONLY strict JSON with keys: 'system_purpose' (string), "
+    "'entities' (list of {name, kind, description, technology, code_evidence, doc_evidence}), "
     "'relations' (list of {source, target, predicate, description, protocol}), "
     "and 'business_terms' (list of {term, definition})."
 )
@@ -261,8 +262,14 @@ def _populate_ontology_from_stage1(
             )
         )
 
-        # Exposed public interfaces (grouped cleanly up to 5 primary contracts per service)
+        # Exposed public interfaces (skip if already parsed under a Component in the hierarchy)
+        existing_ifaces_by_name = {
+            e.name.strip().lower(): e for e in ontology.entities if e.kind == OntologyEntityKind.INTERFACE
+        }
         for api in svc.exposed_apis[:5]:
+            norm_api = api[:56].strip().lower()
+            if norm_api in existing_ifaces_by_name:
+                continue
             iface_id = slugify_id("iface", f"{svc.service_name}-{api[:32]}")
             ontology.upsert_entity(
                 OntologyEntity(
@@ -275,6 +282,7 @@ def _populate_ontology_from_stage1(
                     else ("GraphQL" if api.startswith("GraphQL") else "HTTP/REST"),
                     parent_id=cont_id,
                     provenance=[svc.boundary_path or "root"],
+                    code_evidence=[svc.boundary_path or "root"],
                     confidence=0.92,
                 )
             )
@@ -463,6 +471,8 @@ def run_two_stage_map_reduce(
     images_base64: Optional[List[Tuple[str, str]]] = None,
     skills: Sequence[SkillPlugin] = (),
     disabled_skills: Sequence[str] = (),
+    doc_prior_context: str = "",
+    fact_manifest_summary: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Execute full Two-Stage Map-Reduce: Boundary Cluster -> Stage-1 JSON -> Stage-2 Synthesis."""
     boundary_map = cluster_repository_boundaries(project_name, artifacts)
@@ -499,6 +509,8 @@ def run_two_stage_map_reduce(
             "business_anchors": [
                 {"path": a.path, "summary": a.summary_text} for a in boundary_map.root_anchors[:5]
             ],
+            "doc_priors_and_adrs": doc_prior_context[:2500] if doc_prior_context else "",
+            "fact_manifest": fact_manifest_summary or {},
             "service_summaries": [s.model_dump() for s in stage1_summaries],
             "data_ownership": boundary_map.data_ownership_map,
         }

@@ -418,6 +418,27 @@ Supports four deterministic and LLM-assisted evaluation workflows:
 - **Standalone Judge / Re-Scorer** (`POST /api/v1/projects/{{id}}/eval/judge`, `archsynth eval judge-csv <file.csv>`): Deterministic execution/token-F1 + optional LLM judge scoring CSV/JSON evaluation outputs with zero database dependency.
 - **Skill Pack Benchmark** (`evaluate_skill_pack`): Measures Precision, Recall, F1, and F1 lift of detected patterns, adapters, and domains with vs. without declarative Skill Packs enabled.
 
+### How Information Is Parsed & Reconciled (4-Stage Hybrid Static + LLM Pipeline)
+
+ArchSynth combines **deterministic static parsing** (for verifiable ground truth) with **evidence-grounded LLM synthesis** (for business intent, design patterns, and deep dives):
+
+1. **Stage 1 — Deterministic Fact Extraction, AST/CFG & Two-Track Documentation**:
+   - **Recursive Code Hierarchy & AST Compression** (`hierarchy_builder.py`, `extract_interfaces.py`, `treesitter_networkx_analyzer.py`): Parses single-repo, monorepo (`frontend/` + `backend/`, `services/*`, `apps/*`, `packages/*`), and multi-repo sources into `System → Containers & Services → Folders → Components & Modules → APIs & Interfaces` (OpenAPI 3.1 endpoints + classes/methods/functions). Compresses raw source into stripped AST interface stubs (~80–90% token reduction) and builds a Tree-sitter + NetworkX call/import centrality graph.
+   - **Deterministic Fact Manifest** (`fact_manifest.py`): Scans `package.json`, `pyproject.toml`, `requirements.txt`, `go.mod`, `docker-compose.yml`, Terraform `.tf`, and code imports to produce a verified inventory of frameworks, commercial SDKs (Stripe, Twilio, Auth0, Redis, Kafka, etc.), infrastructure services, and exact `file:line` pattern tags (`resilience`, `plugin_loader`, `outbound_http`, `event_bus`).
+   - **Control Flow Graph (CFG) Engine** (`cfg_builder.py`): Builds intra-procedural basic-block CFGs (`if/else`, `for/while`, `try/except/finally`, `return`, `raise`) via Python `ast` and polyglot walkers, computing cyclomatic complexity, branch/loop/exception counts, I/O-inside-loop (N+1) warnings, and ready-to-render Mermaid `flowchart TD` diagrams.
+   - **Two-Track Documentation Parser** (`doc_contract_parser.py`):
+     - *Track A — Hard Contracts*: Deterministically parses `openapi.yaml/json`, `asyncapi.yaml`, `.proto`, `.graphql`, and embedded Mermaid/PlantUML diagrams (`A --> B`) into typed entities and edges tagged with `doc_evidence`.
+     - *Track B — Prose Intent & ADRs*: Filters boilerplate (`CHANGELOG.md`, `LICENSE`, `CONTRIBUTING.md`), chunks Markdown by `#`/`##` headings, extracts Architecture Decision Records (`docs/adr/*.md`: Context, Decision, Consequences), and flags docs untouched for >12 months relative to code as `potentially_stale`.
+2. **Stage 2 — Bidirectional Map-Reduce LLM Synthesis** (`map_reduce_pipeline.py`):
+   - Anchors Stage-1 Map and Stage-2 Reduce passes with root README + ADR priors, `FactManifest` tags, and stripped AST stubs (never raw function bodies).
+   - Emits dual-provenance citations (`code_evidence` + `doc_evidence`) and resolves cryptic folder names into human-readable business domains.
+3. **Stage 3 — Cross-Layer Stitching & Zero-Hallucination Guardrails** (`drift_reconciler.py`):
+   - Stitches outbound Frontend HTTP calls (`fetch`/`axios`) directly to matching Backend route handlers.
+   - Verifies LLM-cited `code_evidence` paths against `FactManifest.verified_files`, automatically downgrading unverified claims.
+4. **Stage 4 — Deterministic Architecture Drift Detection & On-Demand Deep Dive**:
+   - Diffs `code_evidence` vs. `doc_evidence` to surface **Confirmed Architecture** (`code + docs`), **Shadow Architecture / Undocumented Reality** (`code only`), and **Documentation Drift / Stale Docs** (`docs only`) in the **Drift & Evidence** tab.
+   - Exposes on-demand `GET /api/v1/projects/{{id}}/ontology/entities/{{entity_id}}/cfg` and `POST /api/v1/projects/{{id}}/ontology/entities/{{entity_id}}/deep-dive` (full source + CFG + 1-hop callers/callees) inside the interactive inspector.
+
 ### Dual-Lens Map-Reduce, Declarative Skill Packs & C4 Parallel Split
 - **Two-Stage Map-Reduce Pipeline** (`backend/src/archsynth/utils/map_reduce_pipeline.py`): Filters noise (`tests/`, `utils/`, `migrations/`), strips Python/TS/Go/Java function bodies into AST interface stubs (`extract_interfaces.py`), clusters microservices/domains by deployment markers & coupling (`domain_clustering.py`), and runs Stage-1 per-service JSON summarization before Stage-2 system synthesis.
 - **Declarative Skill Registry** (`PluginCategory.SKILLS`, `backend/src/archsynth/skills/`): Four built-in YAML-frontmatter Markdown skill packs (`tech-stack-runtime`, `business-domain-ddd`, `adapter-and-integration-patterns`, `system-design-patterns`) plus custom `.archsynth/skills/*.md` overrides and `entry_points` (`archsynth.skills`). Uses **Stage-0 deterministic triggering** (zero LLM tokens when unmatched) and strict `file[:line]` provenance grounding that discards ungrounded claims.
@@ -933,6 +954,15 @@ make lint &amp;&amp; make sast &amp;&amp; make test-backend &amp;&amp; make test
 
       <section id="ontology">
         <h2>3. Semantic Architecture Ontology &amp; Evaluation Modules</h2>
+        <div class="card">
+          <h3>4-Stage Hybrid Parsing &amp; Reconciliation Pipeline</h3>
+          <ol>
+            <li><strong>Deterministic Ground Truth (Code, Manifests, CFG &amp; Two-Track Docs):</strong> Parses monorepo/multi-repo hierarchy (<code>Containers &amp; Services &rarr; Components &amp; Modules &rarr; APIs &amp; Interfaces</code>), extracts a verified <code>FactManifest</code> (dependencies, SDKs, IaC, <code>file:line</code> tags), builds intra-procedural <strong>Control Flow Graphs (CFGs)</strong> with cyclomatic complexity &amp; I/O-in-loop warnings, and splits docs into <em>Track A Hard Contracts</em> (OpenAPI, AsyncAPI, Protobuf, GraphQL, embedded Mermaid) vs. <em>Track B Prose/ADRs</em> (heading chunks, ADR decisions, staleness detection).</li>
+            <li><strong>Bidirectional Map-Reduce LLM Synthesis:</strong> Anchors LLM passes with ADR/README priors + <code>FactManifest</code> + compressed AST stubs to emit dual-provenance (<code>code_evidence</code> + <code>doc_evidence</code>) entities.</li>
+            <li><strong>Cross-Layer Stitching &amp; Verification Guardrails:</strong> Matches outbound Frontend HTTP calls to Backend route handlers and downgrades unverified LLM claims not backed by <code>verified_files</code>.</li>
+            <li><strong>Architecture Drift &amp; On-Demand Deep Dive:</strong> Surfaces <em>Confirmed</em>, <em>Shadow Architecture (Code Only)</em>, and <em>Documentation Drift (Docs Only)</em>, plus on-demand <code>/cfg</code> and <code>/deep-dive</code> module inspection.</li>
+          </ol>
+        </div>
         <div class="card">
           <h3>5-Stage Lifecycle: Discover &rarr; Ground &rarr; Validate &rarr; Expose &rarr; Learn</h3>
           <p>All 7 connectors produce normalized <code>IngestedArtifact</code> objects parsed by deterministic static analyzers (Python AST, FastAPI routes, SQL DDL, <code>docker-compose.yml</code>, Word <code>.docx</code>, Confluence HTML, <code>defusedxml</code> SVG) and optional multimodal LLMs into <code>ArchitectureOntology</code>.</p>

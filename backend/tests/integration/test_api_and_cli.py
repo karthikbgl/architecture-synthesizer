@@ -90,6 +90,16 @@ def test_full_api_workflow(
     assert src_resp.status_code == 201
     src_id = src_resp.json()["id"]
 
+    # Update attached source label & config via PATCH
+    src_upd = client.patch(
+        f"/api/v1/projects/{project_id}/sources/{src_id}",
+        headers=architect_headers,
+        json={"label": "Core Repo Updated", "config": {"path": str(sample_dir), "max_files": 250}},
+    )
+    assert src_upd.status_code == 200
+    assert src_upd.json()["label"] == "Core Repo Updated"
+    assert src_upd.json()["config"]["max_files"] == 250
+
     upload_resp = client.post(
         f"/api/v1/projects/{project_id}/sources/upload",
         headers=architect_headers,
@@ -137,6 +147,15 @@ def test_full_api_workflow(
         json={"certified": True},
     )
     assert cert_resp.status_code == 200
+
+    batch_ids = [e["id"] for e in ont["entities"][:3]]
+    batch_cert = client.post(
+        f"/api/v1/projects/{project_id}/ontology/entities/certify-batch",
+        headers=architect_headers,
+        json={"entity_ids": batch_ids, "certified": True},
+    )
+    assert batch_cert.status_code == 200
+    assert all(e["certified"] for e in batch_cert.json()["entities"] if e["id"] in set(batch_ids))
 
     term_resp = client.post(
         f"/api/v1/projects/{project_id}/ontology/terms",

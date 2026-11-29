@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -53,6 +53,27 @@ class SourceSqlRepository:
                 )
                 for r in rows
             ]
+
+    def update(
+        self, project_id: str, source_id: str, label: str, encrypted_config: str
+    ) -> Optional[SourceRecord]:
+        with self._sessions() as session:
+            stmt = select(SourceORM).where(SourceORM.id == source_id, SourceORM.project_id == project_id)
+            row = session.scalar(stmt)
+            if row is None:
+                return None
+            row.label = label
+            row.encrypted_config = encrypted_config
+            session.commit()
+            session.refresh(row)
+            return SourceRecord(
+                id=row.id,
+                project_id=row.project_id,
+                plugin_name=row.plugin_name,
+                label=row.label,
+                config={},
+                created_at=row.created_at,
+            )
 
     def delete(self, project_id: str, source_id: str) -> bool:
         with self._sessions() as session:

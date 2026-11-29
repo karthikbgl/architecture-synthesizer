@@ -36,7 +36,7 @@ Every architectural node below is backed by real, CI-verified source file eviden
 
 ---
 
-## 2. Plug-and-Play Plugin Architecture (40 Built-in Plugins + `entry_points`)
+## 2. Plug-and-Play Plugin Architecture (41 Built-in Plugins + `entry_points`)
 
 Every pipeline stage is decoupled behind typed Abstract Base Classes (`backend/src/archsynth/plugins/base.py`) and registered dynamically via `PluginRegistry`. Third-party Python packages can register custom connectors, LLM providers, ontology engines, evaluators, or output targets using standard `pyproject.toml` `[project.entry-points."archsynth.*"]` groups.
 
@@ -65,6 +65,7 @@ Each plugin exposes a Pydantic v2 JSON Schema (`GET /api/v1/plugins`) consumed d
 | `outputs` | `ontology_graph` | Ontology Knowledge Graph (JSON-LD) | Exports semantic entities, triples, provenance, and certified business terms in JSON-LD. | _none_ |
 | `outputs` | `structurizr` | Structurizr Workspace | Generates Structurizr Workspace model, relationships, views, and styles. | _none_ |
 | `serializers` | `json` | JSON | Canonical indented JSON serialization. | _none_ |
+| `serializers` | `markdown` | Markdown | Structured, human-readable Markdown specification (.md). | _none_ |
 | `serializers` | `yaml` | YAML | Clean, human-readable YAML serialization. | _none_ |
 | `workflows` | `langchain` | LangChain Runnable Chain | Executes sequential LCEL-style prompt and synthesis chains with variable interpolation and per-step Langfuse tracing (auto-detects installed langchain-core SDK). | `verbose_spans` |
 | `workflows` | `langgraph` | LangGraph StateGraph | Executes stateful directed-graph templates with conditional validation routing and per-node Langfuse span telemetry (auto-detects installed langgraph SDK). | `max_steps` |
@@ -108,6 +109,27 @@ Supports four deterministic and LLM-assisted evaluation workflows:
 - **Standalone Judge / Re-Scorer** (`POST /api/v1/projects/{id}/eval/judge`, `archsynth eval judge-csv <file.csv>`): Deterministic execution/token-F1 + optional LLM judge scoring CSV/JSON evaluation outputs with zero database dependency.
 - **Skill Pack Benchmark** (`evaluate_skill_pack`): Measures Precision, Recall, F1, and F1 lift of detected patterns, adapters, and domains with vs. without declarative Skill Packs enabled.
 
+### How Information Is Parsed & Reconciled (4-Stage Hybrid Static + LLM Pipeline)
+
+ArchSynth combines **deterministic static parsing** (for verifiable ground truth) with **evidence-grounded LLM synthesis** (for business intent, design patterns, and deep dives):
+
+1. **Stage 1 — Deterministic Fact Extraction, AST/CFG & Two-Track Documentation**:
+   - **Recursive Code Hierarchy & AST Compression** (`hierarchy_builder.py`, `extract_interfaces.py`, `treesitter_networkx_analyzer.py`): Parses single-repo, monorepo (`frontend/` + `backend/`, `services/*`, `apps/*`, `packages/*`), and multi-repo sources into `System → Containers & Services → Folders → Components & Modules → APIs & Interfaces` (OpenAPI 3.1 endpoints + classes/methods/functions). Compresses raw source into stripped AST interface stubs (~80–90% token reduction) and builds a Tree-sitter + NetworkX call/import centrality graph.
+   - **Deterministic Fact Manifest** (`fact_manifest.py`): Scans `package.json`, `pyproject.toml`, `requirements.txt`, `go.mod`, `docker-compose.yml`, Terraform `.tf`, and code imports to produce a verified inventory of frameworks, commercial SDKs (Stripe, Twilio, Auth0, Redis, Kafka, etc.), infrastructure services, and exact `file:line` pattern tags (`resilience`, `plugin_loader`, `outbound_http`, `event_bus`).
+   - **Control Flow Graph (CFG) Engine** (`cfg_builder.py`): Builds intra-procedural basic-block CFGs (`if/else`, `for/while`, `try/except/finally`, `return`, `raise`) via Python `ast` and polyglot walkers, computing cyclomatic complexity, branch/loop/exception counts, I/O-inside-loop (N+1) warnings, and ready-to-render Mermaid `flowchart TD` diagrams.
+   - **Two-Track Documentation Parser** (`doc_contract_parser.py`):
+     - *Track A — Hard Contracts*: Deterministically parses `openapi.yaml/json`, `asyncapi.yaml`, `.proto`, `.graphql`, and embedded Mermaid/PlantUML diagrams (`A --> B`) into typed entities and edges tagged with `doc_evidence`.
+     - *Track B — Prose Intent & ADRs*: Filters boilerplate (`CHANGELOG.md`, `LICENSE`, `CONTRIBUTING.md`), chunks Markdown by `#`/`##` headings, extracts Architecture Decision Records (`docs/adr/*.md`: Context, Decision, Consequences), and flags docs untouched for >12 months relative to code as `potentially_stale`.
+2. **Stage 2 — Bidirectional Map-Reduce LLM Synthesis** (`map_reduce_pipeline.py`):
+   - Anchors Stage-1 Map and Stage-2 Reduce passes with root README + ADR priors, `FactManifest` tags, and stripped AST stubs (never raw function bodies).
+   - Emits dual-provenance citations (`code_evidence` + `doc_evidence`) and resolves cryptic folder names into human-readable business domains.
+3. **Stage 3 — Cross-Layer Stitching & Zero-Hallucination Guardrails** (`drift_reconciler.py`):
+   - Stitches outbound Frontend HTTP calls (`fetch`/`axios`) directly to matching Backend route handlers.
+   - Verifies LLM-cited `code_evidence` paths against `FactManifest.verified_files`, automatically downgrading unverified claims.
+4. **Stage 4 — Deterministic Architecture Drift Detection & On-Demand Deep Dive**:
+   - Diffs `code_evidence` vs. `doc_evidence` to surface **Confirmed Architecture** (`code + docs`), **Shadow Architecture / Undocumented Reality** (`code only`), and **Documentation Drift / Stale Docs** (`docs only`) in the **Drift & Evidence** tab.
+   - Exposes on-demand `GET /api/v1/projects/{id}/ontology/entities/{entity_id}/cfg` and `POST /api/v1/projects/{id}/ontology/entities/{entity_id}/deep-dive` (full source + CFG + 1-hop callers/callees) inside the interactive inspector.
+
 ### Dual-Lens Map-Reduce, Declarative Skill Packs & C4 Parallel Split
 - **Two-Stage Map-Reduce Pipeline** (`backend/src/archsynth/utils/map_reduce_pipeline.py`): Filters noise (`tests/`, `utils/`, `migrations/`), strips Python/TS/Go/Java function bodies into AST interface stubs (`extract_interfaces.py`), clusters microservices/domains by deployment markers & coupling (`domain_clustering.py`), and runs Stage-1 per-service JSON summarization before Stage-2 system synthesis.
 - **Declarative Skill Registry** (`PluginCategory.SKILLS`, `backend/src/archsynth/skills/`): Four built-in YAML-frontmatter Markdown skill packs (`tech-stack-runtime`, `business-domain-ddd`, `adapter-and-integration-patterns`, `system-design-patterns`) plus custom `.archsynth/skills/*.md` overrides and `entry_points` (`archsynth.skills`). Uses **Stage-0 deterministic triggering** (zero LLM tokens when unmatched) and strict `file[:line]` provenance grounding that discards ungrounded claims.
@@ -133,7 +155,7 @@ Every project selects a pluggable guardrail adapter — **Native 4-Gate Guardrai
 
 ## 4. Access Surfaces: REST API, Full CLI & React UI
 
-### 4.1 Live REST API Reference (49 Endpoints)
+### 4.1 Live REST API Reference (54 Endpoints)
 All `/api/v1/*` project endpoints enforce Bearer JWT authentication (`HS256`/`HS384`/`HS512`) and RBAC roles (`admin`, `architect`, `viewer`).
 
 | Method | Path | Tag | Operation |
@@ -164,7 +186,10 @@ All `/api/v1/*` project endpoints enforce Bearer JWT authentication (`HS256`/`HS
 | `GET` | `/api/v1/projects/{project_id}/eval/runs` | `eval` | List Eval Runs |
 | `GET` | `/api/v1/projects/{project_id}/ontology` | `ontology` | Get Ontology |
 | `POST` | `/api/v1/projects/{project_id}/ontology/build` | `ontology` | Build Ontology |
+| `POST` | `/api/v1/projects/{project_id}/ontology/entities/certify-batch` | `ontology` | Certify Entities Batch |
 | `POST` | `/api/v1/projects/{project_id}/ontology/entities/{entity_id}/certify` | `ontology` | Certify Entity |
+| `GET` | `/api/v1/projects/{project_id}/ontology/entities/{entity_id}/cfg` | `ontology` | Get Entity Cfg |
+| `POST` | `/api/v1/projects/{project_id}/ontology/entities/{entity_id}/deep-dive` | `ontology` | Deep Dive Entity |
 | `GET` | `/api/v1/projects/{project_id}/ontology/nvidia/readiness` | `ontology` | Nvidia Readiness |
 | `POST` | `/api/v1/projects/{project_id}/ontology/query` | `ontology` | Query Ontology |
 | `POST` | `/api/v1/projects/{project_id}/ontology/terms` | `ontology` | Add Business Term |
@@ -173,8 +198,10 @@ All `/api/v1/*` project endpoints enforce Bearer JWT authentication (`HS256`/`HS
 | `POST` | `/api/v1/projects/{project_id}/sources` | `sources` | Attach Source |
 | `POST` | `/api/v1/projects/{project_id}/sources/upload` | `sources` | Upload Source File |
 | `DELETE` | `/api/v1/projects/{project_id}/sources/{source_id}` | `sources` | Delete Source |
+| `PATCH` | `/api/v1/projects/{project_id}/sources/{source_id}` | `sources` | Update Source |
 | `POST` | `/api/v1/projects/{project_id}/synthesis` | `synthesis` | Synthesize Project |
 | `POST` | `/api/v1/projects/{project_id}/synthesis/all-lenses` | `synthesis` | Synthesize All Lenses |
+| `POST` | `/api/v1/projects/{project_id}/synthesis/classify-lenses` | `synthesis` | Classify Lenses |
 | `GET` | `/api/v1/projects/{project_id}/synthesis/runs` | `synthesis` | List Runs |
 | `GET` | `/api/v1/projects/{project_id}/synthesis/runs/{run_id}` | `synthesis` | Get Run |
 | `PATCH` | `/api/v1/projects/{project_id}/synthesis/runs/{run_id}` | `synthesis` | Update Run Artifacts |

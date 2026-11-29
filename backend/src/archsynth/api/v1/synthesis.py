@@ -64,6 +64,15 @@ def synthesize_all_lenses(
     )
 
 
+@router.post("/classify-lenses", response_model=Dict[str, Any])
+def classify_lenses(
+    project_id: str,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> Dict[str, Any]:
+    return container.synthesis.classify_project_lenses(current_user, project_id)
+
+
 @router.get("/runs", response_model=List[SynthesisRunRecord])
 def list_runs(
     project_id: str,

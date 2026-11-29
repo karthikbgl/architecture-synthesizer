@@ -64,6 +64,7 @@ describe("ApiClient", () => {
     });
     await client.listSources("p1");
     await client.attachSource("p1", "local_folder", "repo", { path: "." });
+    await client.updateSource("p1", "s1", { label: "repo2", config: { path: "." } });
     await client.uploadSourceFile("p1", new File(["hi"], "arch.md"), "cap");
     await client.listChat("p1");
     await client.sendChat("p1", "hello");
@@ -71,11 +72,15 @@ describe("ApiClient", () => {
     await client.buildOntology("p1", "nvidia_auto_ontology");
     await client.validateOntology("p1");
     await client.certifyEntity("p1", "ent-1");
+    await client.certifyEntitiesBatch("p1", ["ent-1", "ent-2"], true);
     await client.addBusinessTerm("p1", "Order", "Customer order");
     await client.nvidiaReadiness("p1");
+    await client.getEntityCfg("p1", "ent-1");
+    await client.deepDiveEntity("p1", "ent-1");
     await client.runDualArmEval("p1", "nvidia_auto_ontology_eval");
     await client.runRetrievalEval("p1", "nvidia_auto_ontology_eval");
     await client.synthesize("p1", "calm", "yaml");
+    await client.classifyLenses("p1");
     await client.synthesizeAllLenses("p1");
     await client.listRuns("p1");
     await client.listTemplates();
@@ -99,6 +104,6 @@ describe("ApiClient", () => {
     await client.getObservabilityDashboard("p1");
     await client.listTraces("p1");
 
-    expect(fetchMock).toHaveBeenCalledTimes(26);
+    expect(fetchMock).toHaveBeenCalledTimes(31);
   });
 });

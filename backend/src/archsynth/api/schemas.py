@@ -75,6 +75,11 @@ class CertifyEntityRequest(BaseModel):
     certified: bool = True
 
 
+class BatchCertifyEntitiesRequest(BaseModel):
+    entity_ids: List[str] = Field(..., min_length=1)
+    certified: bool = True
+
+
 class AddBusinessTermRequest(BaseModel):
     term: str = Field(..., min_length=1, max_length=128)
     definition: str = Field(..., min_length=1, max_length=2000)
@@ -117,6 +122,11 @@ class UpdateArtifactRunRequest(BaseModel):
     rendered_output: Optional[str] = None
     markdown_blueprint: Optional[str] = None
     mermaid_diagram: Optional[str] = None
+
+
+class UpdateSourceRequest(BaseModel):
+    label: Optional[str] = Field(default=None, max_length=255)
+    config: Optional[Dict[str, Any]] = None
 
 
 class ChatModifyArtifactRequest(BaseModel):

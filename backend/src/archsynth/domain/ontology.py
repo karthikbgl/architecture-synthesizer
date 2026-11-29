@@ -44,8 +44,54 @@ def slugify_id(prefix: str, name: str) -> str:
     return f"{prefix}-{slug or 'unnamed'}"
 
 
+class DriftStatus(str, Enum):
+    """Bidirectional documentation-vs-code reconciliation state."""
+
+    CONFIRMED = "confirmed"
+    UNDOCUMENTED_REALITY = "undocumented_reality"
+    DOCUMENTATION_DRIFT = "documentation_drift"
+    UNVERIFIED = "unverified"
+
+
+def resolve_drift_status(code_evidence: List[str], doc_evidence: List[str]) -> DriftStatus:
+    """Compute deterministic drift classification from code and documentation evidence."""
+    has_code = bool(code_evidence)
+    has_doc = bool(doc_evidence)
+    if has_code and has_doc:
+        return DriftStatus.CONFIRMED
+    if has_code:
+        return DriftStatus.UNDOCUMENTED_REALITY
+    if has_doc:
+        return DriftStatus.DOCUMENTATION_DRIFT
+    return DriftStatus.UNVERIFIED
+
+
+class DriftFinding(BaseModel):
+    """Single architecture reconciliation finding (confirmed, shadow reality, or stale doc)."""
+
+    entity_id: str
+    entity_name: str
+    kind: str
+    status: DriftStatus
+    summary: str
+    code_evidence: List[str] = Field(default_factory=list)
+    doc_evidence: List[str] = Field(default_factory=list)
+    potentially_stale_docs: List[str] = Field(default_factory=list)
+
+
+class ArchitectureDriftReport(BaseModel):
+    """Deterministic Stage-4 diff between documented architecture intent and parsed code reality."""
+
+    confirmed_count: int = 0
+    undocumented_reality_count: int = 0
+    documentation_drift_count: int = 0
+    unverified_count: int = 0
+    drift_score: float = 0.0
+    findings: List[DriftFinding] = Field(default_factory=list)
+
+
 class BusinessTerm(BaseModel):
-    """Certified enterprise glossary term (aligned with NVIDIA Auto Ontology)."""
+    """Certified enterprise glossary term."""
 
     id: str
     term: str
@@ -68,6 +114,9 @@ class OntologyEntity(BaseModel):
     tags: List[str] = Field(default_factory=list)
     attributes: Dict[str, Any] = Field(default_factory=dict)
     provenance: List[str] = Field(default_factory=list)
+    code_evidence: List[str] = Field(default_factory=list)
+    doc_evidence: List[str] = Field(default_factory=list)
+    drift_status: DriftStatus = DriftStatus.UNVERIFIED
     confidence: float = Field(default=0.8, ge=0.0, le=1.0)
     certified: bool = False
 
@@ -82,6 +131,9 @@ class OntologyRelation(BaseModel):
     description: str = ""
     protocol: str = ""
     provenance: List[str] = Field(default_factory=list)
+    code_evidence: List[str] = Field(default_factory=list)
+    doc_evidence: List[str] = Field(default_factory=list)
+    drift_status: DriftStatus = DriftStatus.UNVERIFIED
     confidence: float = Field(default=0.8, ge=0.0, le=1.0)
     certified: bool = False
 
@@ -130,6 +182,10 @@ class ArchitectureOntology(BaseModel):
         """Merge or insert an entity while preserving certification and provenance."""
         existing = self.entity_map().get(candidate.id)
         if existing is None:
+            if candidate.drift_status == DriftStatus.UNVERIFIED and (
+                candidate.code_evidence or candidate.doc_evidence
+            ):
+                candidate.drift_status = resolve_drift_status(candidate.code_evidence, candidate.doc_evidence)
             self.entities.append(candidate)
             return candidate
         if not existing.description and candidate.description:
@@ -140,6 +196,10 @@ class ArchitectureOntology(BaseModel):
             existing.parent_id = candidate.parent_id
         existing.tags = sorted(set(existing.tags) | set(candidate.tags))
         existing.provenance = sorted(set(existing.provenance) | set(candidate.provenance))
+        existing.code_evidence = sorted(set(existing.code_evidence) | set(candidate.code_evidence))
+        existing.doc_evidence = sorted(set(existing.doc_evidence) | set(candidate.doc_evidence))
+        if existing.code_evidence or existing.doc_evidence:
+            existing.drift_status = resolve_drift_status(existing.code_evidence, existing.doc_evidence)
         existing.attributes.update(candidate.attributes)
         existing.confidence = max(existing.confidence, candidate.confidence)
         existing.certified = existing.certified or candidate.certified
@@ -158,9 +218,19 @@ class ArchitectureOntology(BaseModel):
                 if not existing.protocol and candidate.protocol:
                     existing.protocol = candidate.protocol
                 existing.provenance = sorted(set(existing.provenance) | set(candidate.provenance))
+                existing.code_evidence = sorted(set(existing.code_evidence) | set(candidate.code_evidence))
+                existing.doc_evidence = sorted(set(existing.doc_evidence) | set(candidate.doc_evidence))
+                if existing.code_evidence or existing.doc_evidence:
+                    existing.drift_status = resolve_drift_status(
+                        existing.code_evidence, existing.doc_evidence
+                    )
                 existing.confidence = max(existing.confidence, candidate.confidence)
                 existing.certified = existing.certified or candidate.certified
                 return existing
+        if candidate.drift_status == DriftStatus.UNVERIFIED and (
+            candidate.code_evidence or candidate.doc_evidence
+        ):
+            candidate.drift_status = resolve_drift_status(candidate.code_evidence, candidate.doc_evidence)
         self.relations.append(candidate)
         return candidate
 

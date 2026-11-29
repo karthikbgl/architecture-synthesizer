@@ -20,6 +20,10 @@ from archsynth.domain.ontology import (
     RelationPredicate,
     slugify_id,
 )
+from archsynth.plugins.analyzers.db_schema_parser import discover_database_schemas
+from archsynth.plugins.analyzers.doc_contract_parser import parse_documentation_tracks
+from archsynth.plugins.analyzers.drift_reconciler import reconcile_architecture_drift
+from archsynth.plugins.analyzers.fact_manifest import build_fact_manifest
 from archsynth.plugins.analyzers.hierarchy_builder import build_recursive_code_hierarchy
 from archsynth.plugins.analyzers.static_code import analyze_code_artifact
 from archsynth.plugins.analyzers.static_doc import analyze_text_artifact
@@ -28,6 +32,7 @@ from archsynth.plugins.analyzers.treesitter_networkx_analyzer import (
 )
 from archsynth.plugins.base import LLMProviderPlugin, OntologyPlugin, SkillPlugin
 from archsynth.skills.loader import load_builtin_skills
+from archsynth.utils.architecture_lenses import classify_architecture_lenses
 from archsynth.utils.map_reduce_pipeline import run_two_stage_map_reduce
 from archsynth.utils.read_profile import build_read_profile, infer_read_method, normalize_read_channel
 
@@ -181,6 +186,10 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
                     f"### {artifact.title} ({artifact.artifact_type})\n{artifact.content[:1200]}"
                 )
 
+        doc_ctx = parse_documentation_tracks(artifacts, ontology, root_system_id)
+        fact_manifest = build_fact_manifest(artifacts, ontology, root_system_id)
+        discover_database_schemas(artifacts, ontology, root_system_id)
+
         if has_code_artifacts:
             ontology.metadata["hierarchy_summary"] = build_recursive_code_hierarchy(
                 artifacts=artifacts,
@@ -200,6 +209,12 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
                 images_base64=images_for_llm or None,
                 skills=self._skills,
                 disabled_skills=parsed.disabled_skills,
+                doc_prior_context=doc_ctx.prior_prompt_context,
+                fact_manifest_summary={
+                    "commercial_sdks": fact_manifest.commercial_sdks,
+                    "infra_services": fact_manifest.infra_services,
+                    "pattern_tags": [t.model_dump() for t in fact_manifest.pattern_tags[:20]],
+                },
             )
             ontology.metadata["domain_map"] = domain_map
         elif (
@@ -213,6 +228,13 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
                 llm_provider=llm_provider,
                 llm_config=llm_config,
             )
+
+        reconcile_architecture_drift(ontology, fact_manifest, doc_ctx)
+        ontology.metadata["lens_classifications"] = classify_architecture_lenses(
+            ontology,
+            llm_provider=llm_provider if parsed.enable_llm_enrichment else None,
+            llm_config=llm_config,
+        )
 
         ontology.metadata["artifact_count"] = len(artifacts)
         ontology.metadata["processed_artifacts"] = processed_artifacts

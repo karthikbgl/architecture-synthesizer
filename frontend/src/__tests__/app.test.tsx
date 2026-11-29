@@ -311,6 +311,15 @@ describe("ArchSynth End-to-End UI Flow", () => {
           },
         ]);
       }
+      if (url.includes("/sources/src-1") && method === "PATCH") {
+        return mockJson({
+          id: "src-1",
+          project_id: "prj-1",
+          plugin_name: "local_folder",
+          label: "Repo Updated",
+          config: { path: "." },
+        });
+      }
       if (url.endsWith("/sources/upload") && method === "POST") {
         return mockJson(
           { id: "src-zip", project_id: "prj-1", plugin_name: "local_folder", label: "repo.zip", config: { path: "/tmp/repo" } },
@@ -483,6 +492,17 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.type(screen.getByPlaceholderText("Path"), ".");
     await user.click(screen.getByRole("button", { name: "Attach Source" }));
     await waitFor(() => expect(screen.getByText("Repo")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "View settings for Repo" }));
+    expect(screen.getByLabelText("Settings for Repo")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit settings for Repo" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Edit settings for Repo" }));
+    const editLabelInput = screen.getByLabelText("Edit label for Repo");
+    await user.clear(editLabelInput);
+    await user.type(editLabelInput, "Repo Updated");
+    await user.click(screen.getByRole("button", { name: "Save Settings" }));
+    await waitFor(() => expect(screen.getByText("Repo Updated")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Hide settings for Repo Updated" }));
     await user.upload(
       screen.getByLabelText("Upload local repo zip or document"),
       new File(["zipbytes"], "repo.zip", { type: "application/zip" })
@@ -498,9 +518,17 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getByRole("button", { name: "2D Layered Diagram" }));
     await user.click(screen.getByRole("button", { name: "Certify" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Uncertify" })).toBeInTheDocument());
+    await user.click(screen.getByLabelText("Select all entities"));
+    await user.click(screen.getByLabelText("Select all entities"));
+    await user.click(screen.getByLabelText("Select all entities"));
+    await user.click(screen.getByRole("button", { name: "Uncertify Selected" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Certify" })).toBeInTheDocument());
+    await user.click(screen.getByLabelText("Select Payments Platform"));
+    await user.click(screen.getByRole("button", { name: /Certify Selected \(1\)/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Uncertify" })).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Uncertify" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Certify" })).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Certify" }));
+    await user.click(screen.getByRole("button", { name: /Certify All Uncertified/i }));
     await waitFor(() => expect(screen.getAllByText("Certified").length).toBeGreaterThanOrEqual(2));
     await user.type(screen.getByPlaceholderText("Certified Business Term"), "Settlement");
     await user.type(screen.getByPlaceholderText("Canonical business definition"), "Cleared funds");
@@ -533,24 +561,33 @@ describe("ArchSynth End-to-End UI Flow", () => {
     // Architecture Lens tab — auto-generates across all personas on entry, switches personas & runs batch actions
     await user.click(screen.getByRole("button", { name: "Architecture Lens" }));
     await waitFor(() => expect(screen.getAllByText("Schema Valid").length).toBeGreaterThanOrEqual(1));
+    await user.click(screen.getByRole("button", { name: /Database Architecture/i }));
     await user.click(screen.getByRole("radio", { name: /Security Architect/i }));
     expect(screen.getByText(/^Lens: Security Architect$/i)).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /Solution Architect/i }));
-    await user.click(screen.getByRole("button", { name: /Generate All 6 Personas/i }));
+    await user.click(screen.getByRole("button", { name: "Generate All" }));
+    await user.click(screen.getByText(/Options ·/i));
     await user.click(screen.getByLabelText("Diagrams"));
-    await user.click(screen.getByRole("button", { name: /Auto-Generate From How Info Was Read/i }));
     await user.click(screen.getByLabelText("Diagrams"));
-    await user.click(screen.getByRole("button", { name: /Run Configured/i }));
-    await user.click(screen.getByRole("button", { name: /Quick CALM YAML/i }));
-    await user.click(screen.getByRole("button", { name: /Quick Structurizr JSON/i }));
+
+    // Step 5 · Specs & Export (Structurizr, CALM, C4 · JSON, YAML, Markdown)
+    await user.click(screen.getByRole("button", { name: "Specs & Export" }));
+    await user.click(screen.getByRole("button", { name: "Structurizr" }));
+    await user.click(screen.getByRole("button", { name: "YAML" }));
+    await user.click(screen.getByRole("button", { name: "Generate Spec" }));
+    await user.click(screen.getByRole("button", { name: "FINOS CALM" }));
+    await user.click(screen.getByRole("button", { name: "Markdown" }));
+    await user.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(screen.getAllByText("Schema Valid").length).toBeGreaterThanOrEqual(1));
 
     // Edit artifact in right-side chat, force regenerate, resize 3 panes, & publish to storage
+    await user.click(screen.getByRole("button", { name: "Architecture Lens" }));
     await user.click(screen.getAllByRole("button", { name: "Edit in Chat" })[0]);
     await user.selectOptions(screen.getByLabelText("Chat target section"), "blueprint");
     await user.type(screen.getByLabelText("Architecture prompt"), "Add Risk Engine");
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.getByText(/Updated CALM artifact/i)).toBeInTheDocument());
+    await user.click(screen.getByText(/Options ·/i));
     await user.click(screen.getByRole("button", { name: "Force Regenerate All" }));
     await user.click(screen.getAllByRole("button", { name: "Force Regenerate" })[0]);
     await user.click(screen.getAllByRole("button", { name: /Publish \(local_storage\)/i })[0]);

@@ -98,6 +98,7 @@ ontology_graph = "archsynth.plugins.outputs.ontology_graph:OntologyGraphOutputPl
 [project.entry-points."archsynth.serializers"]
 json = "archsynth.plugins.serializers.formats:JsonSerializerPlugin"
 yaml = "archsynth.plugins.serializers.formats:YamlSerializerPlugin"
+markdown = "archsynth.plugins.serializers.formats:MarkdownSerializerPlugin"
 
 [project.entry-points."archsynth.workflows"]
 langgraph = "archsynth.plugins.workflows.langgraph_engine:LangGraphWorkflowPlugin"

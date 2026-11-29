@@ -174,11 +174,15 @@ export const UserPreferencesPanel: React.FC<UserPreferencesPanelProps> = ({
               aria-label="Default Format"
               value={prefs.default_output_format}
               onChange={(e) =>
-                setPrefs({ ...prefs, default_output_format: e.target.value as "json" | "yaml" })
+                setPrefs({
+                  ...prefs,
+                  default_output_format: e.target.value as "json" | "yaml" | "markdown",
+                })
               }
             >
               <option value="json">JSON</option>
               <option value="yaml">YAML</option>
+              <option value="markdown">Markdown (.md)</option>
             </select>
           </label>
         </div>

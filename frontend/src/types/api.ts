@@ -7,7 +7,7 @@ export interface UserPreferences {
   default_diagram_framework: DiagramFramework;
   default_visualizer_3d: Visualizer3DEngine;
   default_output_target: string;
-  default_output_format: "json" | "yaml";
+  default_output_format: "json" | "yaml" | "markdown";
   show_chat_dock_by_default: boolean;
 }
 
@@ -247,6 +247,76 @@ export interface ChatMessageRecord {
   };
 }
 
+export type DriftStatus =
+  | "confirmed"
+  | "undocumented_reality"
+  | "documentation_drift"
+  | "unverified";
+
+export interface DriftFinding {
+  entity_id: string;
+  entity_name: string;
+  kind: string;
+  status: DriftStatus;
+  summary: string;
+  code_evidence: string[];
+  doc_evidence: string[];
+  potentially_stale_docs?: string[];
+}
+
+export interface ArchitectureDriftReport {
+  confirmed_count: number;
+  undocumented_reality_count: number;
+  documentation_drift_count: number;
+  unverified_count: number;
+  drift_score: number;
+  findings: DriftFinding[];
+}
+
+export interface ControlFlowNode {
+  id: string;
+  label: string;
+  kind: string;
+  line_start: number;
+  line_end: number;
+  calls: string[];
+}
+
+export interface ControlFlowEdge {
+  source: string;
+  target: string;
+  label: string;
+}
+
+export interface ControlFlowGraph {
+  entity_id: string;
+  entity_name: string;
+  source_path: string;
+  language: string;
+  nodes: ControlFlowNode[];
+  edges: ControlFlowEdge[];
+  mermaid: string;
+  cyclomatic_complexity: number;
+  branch_count: number;
+  loop_count: number;
+  exception_handlers: number;
+  io_in_loop_warnings: string[];
+}
+
+export interface EntityDeepDiveReport {
+  entity_id: string;
+  entity_name: string;
+  source_path: string;
+  summary: string;
+  business_logic: string[];
+  state_transitions: string[];
+  error_handling: string[];
+  risks_and_hotspots: string[];
+  callers: string[];
+  callees: string[];
+  cfg: ControlFlowGraph | null;
+}
+
 export interface OntologyEntity {
   id: string;
   name: string;
@@ -256,7 +326,11 @@ export interface OntologyEntity {
   certified: boolean;
   confidence: number;
   provenance?: string[];
+  code_evidence?: string[];
+  doc_evidence?: string[];
+  drift_status?: DriftStatus;
   tags?: string[];
+  attributes?: Record<string, unknown>;
 }
 
 export interface OntologyRelation {
@@ -320,6 +394,9 @@ export interface ArchitectureGraphNode {
   parent_id?: string | null;
   certified?: boolean;
   provenance?: string[];
+  code_evidence?: string[];
+  doc_evidence?: string[];
+  drift_status?: DriftStatus;
   metadata?: Record<string, unknown>;
 }
 
@@ -340,15 +417,44 @@ export interface ModuleSummary {
 }
 
 export type ArchitectureLensId =
-  | "solution_architect"
   | "enterprise_architect"
+  | "solution_architect"
+  | "database_architect"
   | "security_architect"
   | "data_architect"
   | "information_architect"
-  | "cloud_platform_architect";
+  | "infrastructure_architect"
+  | "cloud_platform_architect"
+  | "frontend_architect"
+  | "backend_architect"
+  | "event_driven_architect"
+  | "api_integration_architect"
+  | "ai_ml_architect"
+  | "devops_observability_architect";
+
+export interface LensClassificationItem {
+  lens_id: ArchitectureLensId;
+  category: string;
+  title: string;
+  applicable: boolean;
+  priority: "primary" | "secondary" | "not_applicable";
+  rationale: string;
+  source: string;
+}
+
+export interface LensClassificationReport {
+  category: string;
+  categories?: string[];
+  classified_by: string;
+  applicable_count: number;
+  total_lenses: number;
+  lenses: LensClassificationItem[];
+  entity_tiers?: Record<string, string>;
+}
 
 export interface ArchitectureLensProfile {
   id: ArchitectureLensId;
+  category?: string;
   title: string;
   tagline: string;
   diagram_framework: DiagramFramework;
@@ -449,6 +555,8 @@ export interface SynthesizedArtifactsBundle {
   markdown_blueprint: string;
   graph_nodes: ArchitectureGraphNode[];
   graph_edges: ArchitectureGraphEdge[];
+  drift_report?: ArchitectureDriftReport;
+  fact_manifest?: Record<string, unknown>;
 }
 
 export interface StoragePublication {

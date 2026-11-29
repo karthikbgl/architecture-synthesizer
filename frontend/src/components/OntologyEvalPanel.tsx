@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { ApiClient } from "../api/client";
 import type {
+  ArchitectureDriftReport,
   ArchitectureOntology,
   DiagramStyleConfig,
   DualArmBenchmarkReport,
@@ -9,6 +10,7 @@ import type {
   RetrievalReport,
 } from "../types/api";
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
+import { ArchitectureDriftPanel } from "./ArchitectureDriftPanel";
 import { ArchitectureHierarchyExplorer } from "./ArchitectureHierarchyExplorer";
 import { GenerationProgress } from "./GenerationProgress";
 import { Mindwalk3DView } from "./Mindwalk3DView";
@@ -41,6 +43,8 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isBuilding, setIsBuilding] = useState(false);
   const [buildLabel, setBuildLabel] = useState("");
+  const [selectedEntityIds, setSelectedEntityIds] = useState<Set<string>>(() => new Set());
+  const [isBatchCertifying, setIsBatchCertifying] = useState(false);
   const [viewMode, setViewMode] = useState<
     "hierarchy" | "2d" | "orbis" | "mindwalk" | "treesitter_networkx"
   >("hierarchy");
@@ -99,6 +103,24 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
       setTermDef("");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to add business term");
+    }
+  };
+
+  const handleBatchCertify = async (entityIds: string[], certified: boolean): Promise<void> => {
+    if (entityIds.length === 0) return;
+    setErrorMsg(null);
+    setIsBatchCertifying(true);
+    try {
+      const next = await api.certifyEntitiesBatch(projectId, entityIds, certified);
+      onOntologyUpdated(next);
+      setSelectedEntityIds(new Set());
+      setStatusMsg(
+        `${certified ? "Certified" : "Uncertified"} ${entityIds.length} entit${entityIds.length === 1 ? "y" : "ies"} (v${next.version}).`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Batch certification failed");
+    } finally {
+      setIsBatchCertifying(false);
     }
   };
 
@@ -211,6 +233,8 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
                 title={`${ontology.project_name} Ontology`}
                 nodes={ontology.entities}
                 edges={ontology.relations}
+                api={api}
+                projectId={projectId}
               />
             ) : viewMode === "orbis" ? (
               <Orbis3DArchitectureView
@@ -244,10 +268,89 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
                 downloadFilename={`${ontology.project_id}-ontology-graph.svg`}
               />
             )}
-            <div className="overflow-auto" style={{ marginTop: "1rem" }}>
+            {ontology.metadata.drift_report ? (
+              <div style={{ marginTop: "0.75rem" }}>
+                <ArchitectureDriftPanel
+                  report={ontology.metadata.drift_report as ArchitectureDriftReport}
+                />
+              </div>
+            ) : null}
+            {editable ? (
+              <div
+                className="row-between"
+                style={{ marginTop: "0.9rem", marginBottom: "0.35rem", flexWrap: "wrap" }}
+              >
+                <small className="muted">
+                  <strong>
+                    Entities ({ontology.entities.length}) ·{" "}
+                    {ontology.entities.filter((e) => e.certified).length} certified
+                  </strong>
+                  {selectedEntityIds.size > 0 ? ` · ${selectedEntityIds.size} selected` : ""}
+                </small>
+                <div className="row-gap" style={{ flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn-compact"
+                    disabled={selectedEntityIds.size === 0 || isBatchCertifying}
+                    onClick={() =>
+                      void handleBatchCertify(Array.from(selectedEntityIds), true)
+                    }
+                  >
+                    Certify Selected ({selectedEntityIds.size})
+                  </button>
+                  <button
+                    type="button"
+                    className="outline secondary btn-compact"
+                    disabled={selectedEntityIds.size === 0 || isBatchCertifying}
+                    onClick={() =>
+                      void handleBatchCertify(Array.from(selectedEntityIds), false)
+                    }
+                  >
+                    Uncertify Selected
+                  </button>
+                  {ontology.entities.some((e) => !e.certified) ? (
+                    <button
+                      type="button"
+                      className="outline btn-compact"
+                      disabled={isBatchCertifying}
+                      onClick={() =>
+                        void handleBatchCertify(
+                          ontology.entities.filter((e) => !e.certified).map((e) => e.id),
+                          true
+                        )
+                      }
+                    >
+                      Certify All Uncertified (
+                      {ontology.entities.filter((e) => !e.certified).length})
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+            <div className="overflow-auto" style={{ marginTop: editable ? "0.25rem" : "1rem" }}>
               <table className="striped">
                 <thead>
                   <tr>
+                    {editable ? (
+                      <th style={{ width: "2rem" }}>
+                        <input
+                          type="checkbox"
+                          aria-label="Select all entities"
+                          style={{ marginBottom: 0 }}
+                          checked={
+                            ontology.entities.length > 0 &&
+                            ontology.entities.every((e) => selectedEntityIds.has(e.id))
+                          }
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedEntityIds(new Set(ontology.entities.map((ent) => ent.id)));
+                            } else {
+                              setSelectedEntityIds(new Set());
+                            }
+                          }}
+                        />
+                      </th>
+                    ) : null}
                     <th>Entity</th>
                     <th>Kind</th>
                     <th>Technology</th>
@@ -260,8 +363,27 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
                     const rels = ontology.relations.filter(
                       (r) => r.source_id === ent.id || r.target_id === ent.id
                     );
+                    const isChecked = selectedEntityIds.has(ent.id);
                     return (
                       <tr key={ent.id}>
+                        {editable ? (
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${ent.name}`}
+                              style={{ marginBottom: 0 }}
+                              checked={isChecked}
+                              onChange={() =>
+                                setSelectedEntityIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(ent.id)) next.delete(ent.id);
+                                  else next.add(ent.id);
+                                  return next;
+                                })
+                              }
+                            />
+                          </td>
+                        ) : null}
                         <td>
                           <strong>{ent.name}</strong>
                           <div>

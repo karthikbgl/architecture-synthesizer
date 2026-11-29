@@ -255,6 +255,6 @@ def test_all_llm_providers_and_outputs_and_registry() -> None:
     assert len(descriptors["eval"]) == 2
     assert len(descriptors["llm"]) == 5
     assert len(descriptors["outputs"]) == 4
-    assert len(descriptors["serializers"]) == 2
+    assert len(descriptors["serializers"]) == 3
     with pytest.raises(PluginError):
         registry.get(PluginCategory.SOURCES, "nonexistent")

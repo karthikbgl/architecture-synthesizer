@@ -1,10 +1,15 @@
 import React, { useMemo, useState } from "react";
+import type { ApiClient } from "../api/client";
 import type {
   ArchitectureGraphEdge,
   ArchitectureGraphNode,
+  ControlFlowGraph,
+  DriftStatus,
+  EntityDeepDiveReport,
   OntologyEntity,
   OntologyRelation,
 } from "../types/api";
+import { MermaidView } from "./MermaidView";
 
 export interface OpenApiParamSpec {
   name: string;
@@ -53,7 +58,16 @@ interface RecursiveStructureDrawerProps {
   edges: InspectableEdge[];
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
+  api?: ApiClient;
+  projectId?: string;
 }
+
+const DRIFT_LABELS: Record<DriftStatus, string> = {
+  confirmed: "Confirmed (Code + Docs)",
+  undocumented_reality: "Shadow Architecture (Code Only)",
+  documentation_drift: "Doc Drift (Docs Only)",
+  unverified: "Unverified",
+};
 
 const HTTP_METHOD_COLORS: Record<string, string> = {
   GET: "#10b981",
@@ -140,8 +154,14 @@ export const RecursiveStructureDrawer: React.FC<RecursiveStructureDrawerProps> =
   edges,
   selectedNodeId,
   onSelectNode,
+  api,
+  projectId,
 }) => {
   const [showRawOpenApi, setShowRawOpenApi] = useState(false);
+  const [cfgData, setCfgData] = useState<ControlFlowGraph | null>(null);
+  const [deepDive, setDeepDive] = useState<EntityDeepDiveReport | null>(null);
+  const [loadingPanel, setLoadingPanel] = useState<"cfg" | "deep_dive" | null>(null);
+  const [panelError, setPanelError] = useState<string | null>(null);
 
   const nodeMap = useMemo(() => {
     const map = new Map<string, InspectableNode>();
@@ -216,6 +236,85 @@ export const RecursiveStructureDrawer: React.FC<RecursiveStructureDrawerProps> =
   const symbols = (meta.symbols as ParsedSymbolsBlock | undefined) ?? undefined;
   const classes = symbols?.classes ?? [];
   const functions = symbols?.functions ?? [];
+
+  const handleLoadCfg = async (): Promise<void> => {
+    if (!api || !projectId || !currentNode) return;
+    setLoadingPanel("cfg");
+    setPanelError(null);
+    try {
+      const result = await api.getEntityCfg(projectId, currentNode.id);
+      setCfgData(result);
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : "Failed to build Control Flow Graph");
+    } finally {
+      setLoadingPanel(null);
+    }
+  };
+
+  const handleLoadDeepDive = async (): Promise<void> => {
+    if (!api || !projectId || !currentNode) return;
+    setLoadingPanel("deep_dive");
+    setPanelError(null);
+    try {
+      const result = await api.deepDiveEntity(projectId, currentNode.id);
+      setDeepDive(result);
+      if (result.cfg) {
+        setCfgData(result.cfg);
+      }
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : "Failed to run Deep-Dive Analysis");
+    } finally {
+      setLoadingPanel(null);
+    }
+  };
+
+  const cfgMetrics = meta.cfg_metrics as
+    | {
+        cyclomatic_complexity?: number;
+        branch_count?: number;
+        loop_count?: number;
+        exception_handlers?: number;
+        io_in_loop_warnings?: string[];
+      }
+    | undefined;
+  const singleTableSchema = meta.db_schema as
+    | {
+        table_name: string;
+        dialect?: string;
+        source_file?: string;
+        columns?: Array<{
+          name: string;
+          data_type: string;
+          primary_key?: boolean;
+          nullable?: boolean;
+          unique?: boolean;
+          foreign_key?: string | null;
+        }>;
+      }
+    | undefined;
+  const dbSchemasBundle = meta.database_schemas as
+    | {
+        table_count: number;
+        tables: Array<{
+          table_name: string;
+          dialect?: string;
+          columns: Array<{
+            name: string;
+            data_type: string;
+            primary_key?: boolean;
+            nullable?: boolean;
+            unique?: boolean;
+            foreign_key?: string | null;
+          }>;
+        }>;
+        er_mermaid?: string;
+      }
+    | undefined;
+  const codeEvidence = currentNode.code_evidence ?? [];
+  const docEvidence = currentNode.doc_evidence ?? [];
+  const driftStatus = currentNode.drift_status;
+  const activeCfg = cfgData && cfgData.entity_id === currentNode.id ? cfgData : null;
+  const activeDeepDive = deepDive && deepDive.entity_id === currentNode.id ? deepDive : null;
 
   return (
     <section
@@ -430,6 +529,205 @@ export const RecursiveStructureDrawer: React.FC<RecursiveStructureDrawerProps> =
                 ))}
               </ul>
             </details>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Dual-Provenance Evidence & Lightweight CFG Metrics */}
+      {codeEvidence.length > 0 ||
+      docEvidence.length > 0 ||
+      (cfgMetrics && cfgMetrics.cyclomatic_complexity) ||
+      (api && projectId) ? (
+        <div
+          style={{
+            marginTop: "0.65rem",
+            paddingTop: "0.55rem",
+            borderTop: "1px dashed var(--pico-muted-border-color)",
+          }}
+        >
+          <div className="row-between" style={{ marginBottom: "0.4rem", flexWrap: "wrap" }}>
+            <div className="row-gap" style={{ flexWrap: "wrap" }}>
+              {driftStatus && driftStatus !== "unverified" ? (
+                <span className="pill pill-primary">{DRIFT_LABELS[driftStatus]}</span>
+              ) : null}
+              {cfgMetrics?.cyclomatic_complexity ? (
+                <span className="pill">
+                  CFG Complexity: {cfgMetrics.cyclomatic_complexity} ({cfgMetrics.branch_count ?? 0}{" "}
+                  branches, {cfgMetrics.loop_count ?? 0} loops)
+                </span>
+              ) : null}
+            </div>
+            {api && projectId ? (
+              <div className="row-gap">
+                <button
+                  type="button"
+                  className="outline secondary btn-compact"
+                  disabled={loadingPanel !== null}
+                  onClick={() => void handleLoadCfg()}
+                >
+                  {loadingPanel === "cfg" ? "Building CFG..." : "Control Flow (CFG)"}
+                </button>
+                <button
+                  type="button"
+                  className="btn-compact"
+                  disabled={loadingPanel !== null}
+                  onClick={() => void handleLoadDeepDive()}
+                >
+                  {loadingPanel === "deep_dive" ? "Analyzing..." : "Deep-Dive Analysis"}
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {codeEvidence.length > 0 || docEvidence.length > 0 ? (
+            <div className="row-gap" style={{ flexWrap: "wrap", marginBottom: "0.35rem" }}>
+              {codeEvidence.map((ev) => (
+                <span key={`ce-${ev}`} className="pill">
+                  code: {ev}
+                </span>
+              ))}
+              {docEvidence.map((ev) => (
+                <span key={`de-${ev}`} className="pill">
+                  doc: {ev}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {panelError ? <small className="error-banner">{panelError}</small> : null}
+
+          {activeDeepDive ? (
+            <div style={{ marginTop: "0.45rem", marginBottom: "0.55rem" }}>
+              <small className="muted" style={{ display: "block", fontWeight: 700 }}>
+                CFG-Grounded Deep-Dive Summary
+              </small>
+              <p style={{ marginBottom: "0.35rem", fontSize: "0.84rem" }}>{activeDeepDive.summary}</p>
+              {activeDeepDive.risks_and_hotspots.length > 0 ? (
+                <ul style={{ marginBottom: "0.35rem", fontSize: "0.8rem" }}>
+                  {activeDeepDive.risks_and_hotspots.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {activeCfg ? (
+            <div style={{ marginTop: "0.45rem" }}>
+              <MermaidView
+                title={`Control Flow Graph · ${activeCfg.entity_name}`}
+                code={activeCfg.mermaid}
+                downloadFilename={`${activeCfg.entity_id}-cfg.svg`}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Discovered Database Schema (Single Table or Full DB + ER Diagram) */}
+      {singleTableSchema ? (
+        <div
+          aria-label={`Database schema for ${singleTableSchema.table_name}`}
+          style={{
+            marginTop: "0.65rem",
+            paddingTop: "0.55rem",
+            borderTop: "1px dashed var(--pico-muted-border-color)",
+          }}
+        >
+          <div className="row-between" style={{ marginBottom: "0.35rem" }}>
+            <strong>
+              Table Schema: <code>{singleTableSchema.table_name}</code>
+            </strong>
+            {singleTableSchema.dialect ? (
+              <span className="pill">{singleTableSchema.dialect}</span>
+            ) : null}
+          </div>
+          {(singleTableSchema.columns ?? []).length > 0 ? (
+            <table className="striped" style={{ fontSize: "0.8rem", marginBottom: 0 }}>
+              <thead>
+                <tr>
+                  <th>Column</th>
+                  <th>Type</th>
+                  <th>Constraints</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(singleTableSchema.columns ?? []).map((col) => (
+                  <tr key={col.name}>
+                    <td>
+                      <code>{col.name}</code>
+                    </td>
+                    <td>
+                      <code>{col.data_type}</code>
+                    </td>
+                    <td>
+                      <div className="row-gap">
+                        {col.primary_key ? <span className="pill pill-primary">PK</span> : null}
+                        {col.foreign_key ? (
+                          <span className="pill pill-ok">FK → {col.foreign_key}</span>
+                        ) : null}
+                        {col.unique ? <span className="pill">UNIQUE</span> : null}
+                        {col.nullable === false && !col.primary_key ? (
+                          <span className="pill">NOT NULL</span>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </div>
+      ) : null}
+
+      {dbSchemasBundle && dbSchemasBundle.table_count > 0 ? (
+        <div
+          aria-label="Discovered Database Schemas"
+          style={{
+            marginTop: "0.65rem",
+            paddingTop: "0.55rem",
+            borderTop: "1px dashed var(--pico-muted-border-color)",
+          }}
+        >
+          <small className="muted" style={{ display: "block", fontWeight: 700, marginBottom: "0.35rem" }}>
+            Discovered Database Schemas ({dbSchemasBundle.table_count} tables):
+          </small>
+          {dbSchemasBundle.tables.map((tbl) => (
+            <details key={tbl.table_name} style={{ marginBottom: "0.3rem" }}>
+              <summary>
+                <strong>{tbl.table_name}</strong>{" "}
+                <small className="muted">
+                  ({tbl.columns.length} columns{tbl.dialect ? ` · ${tbl.dialect}` : ""})
+                </small>
+              </summary>
+              <table className="striped" style={{ fontSize: "0.78rem", marginBottom: "0.25rem" }}>
+                <tbody>
+                  {tbl.columns.map((c) => (
+                    <tr key={c.name}>
+                      <td>
+                        <code>{c.name}</code>
+                      </td>
+                      <td>
+                        <code>{c.data_type}</code>
+                      </td>
+                      <td>
+                        {c.primary_key ? "PK " : ""}
+                        {c.foreign_key ? `FK → ${c.foreign_key}` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          ))}
+          {dbSchemasBundle.er_mermaid ? (
+            <div style={{ marginTop: "0.45rem" }}>
+              <MermaidView
+                title="Entity-Relationship (ER) Schema Diagram"
+                code={dbSchemasBundle.er_mermaid}
+                downloadFilename="database-er-diagram.svg"
+              />
+            </div>
           ) : null}
         </div>
       ) : null}

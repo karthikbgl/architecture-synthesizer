@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import type { ApiClient } from "../api/client";
 import type {
   ArchitectureGraphEdge,
   ArchitectureGraphNode,
@@ -14,6 +15,8 @@ interface ArchitectureHierarchyExplorerProps {
   title: string;
   nodes: HierarchyNode[];
   edges: HierarchyEdge[];
+  api?: ApiClient;
+  projectId?: string;
 }
 
 const KIND_ORDER: Record<string, number> = {
@@ -61,6 +64,8 @@ export const ArchitectureHierarchyExplorer: React.FC<ArchitectureHierarchyExplor
   title,
   nodes,
   edges,
+  api,
+  projectId,
 }) => {
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<"hierarchy" | "layer">("hierarchy");
@@ -599,12 +604,14 @@ export const ArchitectureHierarchyExplorer: React.FC<ArchitectureHierarchyExplor
             </div>
           ) : null}
 
-          {/* Embedded OpenAPI 3.1 Spec & Parsed Symbols Drawer */}
+          {/* Embedded OpenAPI 3.1 Spec, CFG & Deep-Dive Drawer */}
           <RecursiveStructureDrawer
             nodes={nodes}
             edges={edges}
             selectedNodeId={inspectedId ?? activeNode.id}
             onSelectNode={selectNode}
+            api={api}
+            projectId={projectId}
           />
         </div>
 

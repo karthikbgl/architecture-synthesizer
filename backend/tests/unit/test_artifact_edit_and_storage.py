@@ -171,16 +171,29 @@ def test_direct_edit_chat_modify_and_publish_workflow(container: AppContainer, t
     assert regen.id != run.id
     assert regen.summary["storage_publication"]["provider"] == "local_storage"
 
-    # Batch generate artifacts across all 6 Architecture Lens personas at once
+    # Batch generate artifacts across all 14 Architecture & Runtime Layer lenses at once
     all_runs = container.synthesis.synthesize_all_lenses(actor, proj.id)
-    assert len(all_runs) == 6
+    assert len(all_runs) == 14
     lens_ids = {r.summary["architecture_lens"]["id"] for r in all_runs}
     assert {
-        "solution_architect",
         "enterprise_architect",
+        "solution_architect",
+        "database_architect",
         "security_architect",
         "data_architect",
         "information_architect",
+        "infrastructure_architect",
         "cloud_platform_architect",
+        "frontend_architect",
+        "backend_architect",
+        "event_driven_architect",
+        "api_integration_architect",
+        "ai_ml_architect",
+        "devops_observability_architect",
     } == lens_ids
     assert all(r.summary["artifacts"]["application_summary"]["lens_insights"] for r in all_runs)
+
+    # Run Architecture lens applicability classification
+    cls_report = container.synthesis.classify_project_lenses(actor, proj.id)
+    assert cls_report["category"] == "TOGAF BAITS"
+    assert cls_report["total_lenses"] == 14

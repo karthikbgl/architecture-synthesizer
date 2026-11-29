@@ -12,6 +12,7 @@ import {
   triggerFileDownload,
 } from "../utils/format";
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
+import { ArchitectureDriftPanel } from "./ArchitectureDriftPanel";
 import { ArchitectureHierarchyExplorer } from "./ArchitectureHierarchyExplorer";
 import { MermaidView } from "./MermaidView";
 import { Mindwalk3DView } from "./Mindwalk3DView";
@@ -44,6 +45,7 @@ type ArtifactTab =
   | "orbis3d"
   | "mindwalk3d"
   | "treesitter_networkx"
+  | "drift"
   | "blueprint"
   | "mermaid"
   | "spec";
@@ -58,8 +60,14 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
   onForceRegenerate,
   onSelectForChat,
 }) => {
-  const ext = run.output_format === "yaml" ? "yaml" : "json";
-  const mime = run.output_format === "yaml" ? "application/yaml" : "application/json";
+  const ext =
+    run.output_format === "markdown" ? "md" : run.output_format === "yaml" ? "yaml" : "json";
+  const mime =
+    run.output_format === "markdown"
+      ? "text/markdown"
+      : run.output_format === "yaml"
+        ? "application/yaml"
+        : "application/json";
 
   const codeFiles = Array.isArray(run.summary.code_files_read)
     ? (run.summary.code_files_read as string[])
@@ -429,6 +437,18 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
             >
               Code Graph (Tree-sitter + NetworkX)
             </button>
+            {bundle.drift_report ? (
+              <button
+                type="button"
+                className={activeTab === "drift" ? "" : "outline secondary"}
+                onClick={() => {
+                  setIsEditing(false);
+                  setActiveTab("drift");
+                }}
+              >
+                Drift &amp; Evidence ({bundle.drift_report.documentation_drift_count + bundle.drift_report.undocumented_reality_count})
+              </button>
+            ) : null}
             <button
               type="button"
               className={activeTab === "blueprint" ? "" : "outline secondary"}
@@ -808,6 +828,8 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
             (run.summary.networkx_code_graph as Record<string, unknown> | undefined) ?? null
           }
         />
+      ) : activeTab === "drift" && bundle?.drift_report ? (
+        <ArchitectureDriftPanel report={bundle.drift_report} />
       ) : activeTab === "blueprint" && bundle ? (
         <pre className="code-output">{bundle.markdown_blueprint}</pre>
       ) : activeTab === "mermaid" && bundle ? (

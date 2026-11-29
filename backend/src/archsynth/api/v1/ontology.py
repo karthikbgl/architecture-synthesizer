@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from archsynth.api.deps import get_container, get_current_user
 from archsynth.api.schemas import (
     AddBusinessTermRequest,
+    BatchCertifyEntitiesRequest,
     BuildOntologyRequest,
     CertifyEntityRequest,
     QueryOntologyRequest,
@@ -66,6 +67,21 @@ def query_ontology(
     )
 
 
+@router.post("/entities/certify-batch", response_model=ArchitectureOntology)
+def certify_entities_batch(
+    project_id: str,
+    payload: BatchCertifyEntitiesRequest,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> ArchitectureOntology:
+    return container.ontology.certify_entities_batch(
+        current_user,
+        project_id,
+        entity_ids=payload.entity_ids,
+        certified=payload.certified,
+    )
+
+
 @router.post("/entities/{entity_id}/certify", response_model=ArchitectureOntology)
 def certify_entity(
     project_id: str,
@@ -102,3 +118,23 @@ def nvidia_readiness(
     container: AppContainer = Depends(get_container),
 ) -> Dict[str, Any]:
     return container.ontology.check_nvidia_readiness(current_user, project_id)
+
+
+@router.get("/entities/{entity_id}/cfg", response_model=Dict[str, Any])
+def get_entity_cfg(
+    project_id: str,
+    entity_id: str,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> Dict[str, Any]:
+    return container.ontology.get_entity_cfg(current_user, project_id, entity_id).model_dump()
+
+
+@router.post("/entities/{entity_id}/deep-dive", response_model=Dict[str, Any])
+def deep_dive_entity(
+    project_id: str,
+    entity_id: str,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> Dict[str, Any]:
+    return container.ontology.deep_dive_entity(current_user, project_id, entity_id)

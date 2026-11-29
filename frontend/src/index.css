@@ -395,6 +395,44 @@
   border-left: 4px solid var(--pico-primary) !important;
 }
 
+.baits-subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-left: 0.55rem;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--pico-muted-border-color);
+}
+
+.baits-domain-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--pico-muted-color);
+  margin-top: 0.2rem;
+}
+
+.baits-lens-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.3rem 0.5rem;
+  margin-bottom: 0;
+  font-size: 0.78rem;
+  border-radius: 0.35rem;
+}
+
+.baits-lens-active {
+  background: color-mix(in srgb, var(--pico-primary) 16%, var(--pico-card-background-color)) !important;
+  color: var(--pico-color) !important;
+  border-color: var(--pico-primary) !important;
+  font-weight: 600;
+}
+
 .workspace-main {
   min-width: 0;
 }

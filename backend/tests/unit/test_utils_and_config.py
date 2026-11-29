@@ -163,6 +163,22 @@ def test_files_serialization_logging_and_pagination(tmp_path: Path) -> None:
 
     json_txt = dumps_data({"a": 1}, "json")
     yaml_txt = dumps_data({"a": 1}, "yaml")
+    md_txt = dumps_data(
+        {
+            "name": "Documind",
+            "nodes": [{"id": "n1", "name": "API", "kind": "container"}],
+            "tags": ["arch", "api"],
+            "empty_list": [],
+            "custom": [{"foo": "bar"}],
+        },
+        "markdown",
+    )
+    assert "# Documind" in md_txt
+    assert "| Name | Id | Kind |" in md_txt
+    assert "- arch" in md_txt
+    assert loads_data(md_txt, "markdown")["format"] == "markdown"
+    with pytest.raises(ValueError, match="cannot be empty"):
+        loads_data("   ", "markdown")
     assert loads_data(json_txt, "json") == {"a": 1}
     assert loads_data(yaml_txt, "yaml") == {"a": 1}
     with pytest.raises(ValueError, match="Unsupported serialization format"):

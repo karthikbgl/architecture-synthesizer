@@ -234,7 +234,7 @@ def build_storage_file_map(
     summary: Dict[str, Any],
 ) -> Dict[str, str]:
     """Assemble decoupled architecture files ready to store in Local/Confluence/SharePoint/S3."""
-    ext = "yaml" if output_format == "yaml" else "json"
+    ext = "md" if output_format == "markdown" else ("yaml" if output_format == "yaml" else "json")
     raw_artifacts = summary.get("artifacts")
     artifacts: Dict[str, Any] = raw_artifacts if isinstance(raw_artifacts, dict) else {}
     files: Dict[str, str] = {

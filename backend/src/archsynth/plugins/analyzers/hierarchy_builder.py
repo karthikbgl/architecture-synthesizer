@@ -16,6 +16,7 @@ from archsynth.domain.ontology import (
     RelationPredicate,
     slugify_id,
 )
+from archsynth.plugins.analyzers.cfg_builder import build_python_function_cfg
 from archsynth.plugins.analyzers.static_code import _extract_python_symbols_and_endpoints
 from archsynth.utils.boundary_extractor import is_noise_code_path
 
@@ -174,6 +175,7 @@ def _ensure_hierarchy_node(
             technology=technology,
             parent_id=parent_id,
             provenance=[provenance],
+            code_evidence=[provenance],
             confidence=0.92,
             attributes={"hierarchy_level": level},
         )
@@ -207,12 +209,21 @@ def _upsert_module_and_endpoints(
     functions: List[Dict[str, Any]] = []
     doc_summary = ""
 
+    cfg_metrics: Dict[str, Any] = {}
     if ext == ".py":
         try:
             tree = ast.parse(art.content)
             endpoints, classes, functions = _extract_python_symbols_and_endpoints(tree)
             raw_doc = ast.get_docstring(tree)
             doc_summary = raw_doc.splitlines()[0] if raw_doc else ""
+            cfg = build_python_function_cfg(art.content, entity_id=mod_id, source_path=clean_path)
+            cfg_metrics = {
+                "cyclomatic_complexity": cfg.cyclomatic_complexity,
+                "branch_count": cfg.branch_count,
+                "loop_count": cfg.loop_count,
+                "exception_handlers": cfg.exception_handlers,
+                "io_in_loop_warnings": cfg.io_in_loop_warnings[:5],
+            }
         except SyntaxError:
             endpoints = []
     else:
@@ -227,6 +238,7 @@ def _upsert_module_and_endpoints(
             description=doc_summary or clean_path,
             parent_id=parent_id,
             provenance=[clean_path],
+            code_evidence=[clean_path],
             confidence=0.92,
             attributes={
                 "hierarchy_level": "module",
@@ -235,6 +247,7 @@ def _upsert_module_and_endpoints(
                 "path": clean_path,
                 "symbols": {"classes": classes, "functions": functions},
                 "endpoint_count": len(endpoints),
+                "cfg_metrics": cfg_metrics,
             },
         )
     )
@@ -259,6 +272,7 @@ def _upsert_module_and_endpoints(
                 description=str(ep["description"]),
                 parent_id=mod_id,
                 provenance=[f"{clean_path}:{ep.get('line', 1)}"],
+                code_evidence=[f"{clean_path}:{ep.get('line', 1)}"],
                 confidence=0.95,
                 attributes={
                     "hierarchy_level": "endpoint",

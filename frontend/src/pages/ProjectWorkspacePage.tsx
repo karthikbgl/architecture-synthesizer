@@ -4,6 +4,7 @@ import { ApiKeyHelp } from "../components/ApiKeyHelp";
 import {
   ARCHITECTURE_LENSES,
   ArchitectureLensPanel,
+  BAITS_DOMAINS,
 } from "../components/ArchitectureLensPanel";
 import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "../components/DiagramConfigPanel";
 import { GenerationProgress } from "../components/GenerationProgress";
@@ -17,6 +18,7 @@ import type {
   ArchitectureOntology,
   ChatMessageRecord,
   CodeAnalyzerMode,
+  LensClassificationReport,
   PluginCatalog,
   ProjectConfig,
   ProjectRecord,
@@ -28,7 +30,7 @@ import type {
 } from "../types/api";
 import { buildSchemaDefaults } from "../utils/format";
 
-type WorkspaceStep = "config" | "sources" | "ontology" | "synthesize" | "observability";
+type WorkspaceStep = "config" | "sources" | "ontology" | "synthesize" | "exports" | "observability";
 
 const ALL_READ_CHANNELS: Array<{ key: ReadChannel; label: string }> = [
   { key: "code", label: "Code" },
@@ -68,9 +70,15 @@ const JOURNEY_STEPS: Array<{
     id: "synthesize",
     ariaLabel: "Architecture Lens",
     title: "4. Architecture Lens",
-    subtitle: "Solution, Enterprise, Security, Data...",
+    subtitle: "TOGAF BAITS domains & lenses",
   },
-  { id: "observability", ariaLabel: "Observability", title: "5. Monitor & Telemetry", subtitle: "Traces & guardrail scores" },
+  {
+    id: "exports",
+    ariaLabel: "Specs & Export",
+    title: "5. Specs & Export",
+    subtitle: "Structurizr, CALM, C4 · JSON, YAML, MD",
+  },
+  { id: "observability", ariaLabel: "Observability", title: "6. Monitor & Telemetry", subtitle: "Traces & guardrail scores" },
 ];
 
 interface ProjectWorkspaceProps {
@@ -98,6 +106,11 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [sources, setSources] = useState<SourceRecord[]>([]);
+  const [expandedSourceIds, setExpandedSourceIds] = useState<Set<string>>(() => new Set());
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
+  const [editSourceLabel, setEditSourceLabel] = useState("");
+  const [editSourceCfg, setEditSourceCfg] = useState<Record<string, unknown>>({});
+  const [isSavingSource, setIsSavingSource] = useState(false);
   const [selectedSourcePlugin, setSelectedSourcePlugin] = useState("local_folder");
   const [sourceLabel, setSourceLabel] = useState("");
   const [sourceCfg, setSourceCfg] = useState<Record<string, unknown>>({});
@@ -133,6 +146,12 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [synthesizingLabel, setSynthesizingLabel] = useState("");
+  const [exportTarget, setExportTarget] = useState<string>(project.config.output_target || "calm");
+  const [exportFormat, setExportFormat] = useState<string>(project.config.output_format || "json");
+  const [lensClassifications, setLensClassifications] = useState<LensClassificationReport | null>(
+    null
+  );
+  const [isClassifyingLenses, setIsClassifyingLenses] = useState(false);
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [chatTargetRunId, setChatTargetRunId] = useState<string>("");
   const [chatTargetSection, setChatTargetSection] = useState<string>("all");
@@ -440,6 +459,28 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
     }
   };
 
+  const effectiveLensClassifications = useMemo<LensClassificationReport | null>(() => {
+    if (lensClassifications) return lensClassifications;
+    const raw = ontology?.metadata?.lens_classifications as LensClassificationReport | undefined;
+    return raw && Array.isArray(raw.lenses) ? raw : null;
+  }, [lensClassifications, ontology]);
+
+  const handleClassifyLenses = async () => {
+    setErrorMsg(null);
+    setIsClassifyingLenses(true);
+    try {
+      const report = await api.classifyLenses(project.id);
+      setLensClassifications(report);
+      setNotice(
+        `Classified ${report.applicable_count}/${report.total_lenses} applicable Architecture lenses (${report.classified_by}).`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Lens classification failed");
+    } finally {
+      setIsClassifyingLenses(false);
+    }
+  };
+
   const generatedLenses = useMemo(() => {
     const ready = new Set<ArchitectureLensId>();
     for (const r of runs) {
@@ -482,6 +523,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
     if (id === "ontology") return `${ontology?.entities.length ?? 0}`;
     if (id === "config") return draftConfig.guardrails?.enabled !== false ? "Guardrails ON" : "Off";
     if (id === "synthesize") return `${generatedLenses.size}/${ARCHITECTURE_LENSES.length}`;
+    if (id === "exports") return `${exportTarget.toUpperCase()} · ${exportFormat.toUpperCase()}`;
     return "Live";
   };
 
@@ -541,23 +583,64 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
           </small>
           <div className="onboarding-steps">
             {JOURNEY_STEPS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={item.ariaLabel}
-                className={
-                  step === item.id ? "step-nav-btn step-nav-active" : "outline secondary step-nav-btn"
-                }
-                onClick={() => setStep(item.id)}
-              >
-                <span className="row-between" style={{ width: "100%" }}>
-                  <strong>{item.title}</strong>
-                  <span className="pill">{stepBadge(item.id)}</span>
-                </span>
-                <small className="muted" style={{ marginBottom: 0 }}>
-                  {item.subtitle}
-                </small>
-              </button>
+              <React.Fragment key={item.id}>
+                <button
+                  type="button"
+                  aria-label={item.ariaLabel}
+                  className={
+                    step === item.id
+                      ? "step-nav-btn step-nav-active"
+                      : "outline secondary step-nav-btn"
+                  }
+                  onClick={() => setStep(item.id)}
+                >
+                  <span className="row-between" style={{ width: "100%" }}>
+                    <strong>{item.title}</strong>
+                    <span className="pill">{stepBadge(item.id)}</span>
+                  </span>
+                  <small className="muted" style={{ marginBottom: 0 }}>
+                    {item.subtitle}
+                  </small>
+                </button>
+                {item.id === "synthesize" ? (
+                  <nav className="baits-subnav" aria-label="TOGAF BAITS Architecture Lenses">
+                    {BAITS_DOMAINS.map((domain) => {
+                      const domainLenses = ARCHITECTURE_LENSES.filter(
+                        (l) => l.category === domain.id
+                      );
+                      return (
+                        <div key={domain.id}>
+                          <div className="baits-domain-label">{domain.label}</div>
+                          {domainLenses.map((lens) => {
+                            const isSelected = step === "synthesize" && selectedLens === lens.id;
+                            const isReady = generatedLenses.has(lens.id);
+                            return (
+                              <button
+                                key={lens.id}
+                                type="button"
+                                className={
+                                  isSelected
+                                    ? "baits-lens-btn baits-lens-active"
+                                    : "outline secondary baits-lens-btn"
+                                }
+                                onClick={() => {
+                                  setStep("synthesize");
+                                  setSelectedLens(lens.id);
+                                  setShowAllRuns(false);
+                                  setChatTargetRunId("");
+                                }}
+                              >
+                                <span>{lens.title}</span>
+                                {isReady ? <span aria-label="Ready">✓</span> : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </nav>
+                ) : null}
+              </React.Fragment>
             ))}
           </div>
         </aside>
@@ -598,26 +681,169 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                     your architecture in the assistant panel on the right.
                   </p>
                 ) : (
-                  sources.map((src) => (
-                    <div key={src.id} className="row-between list-row">
-                      <div>
-                        <strong>{src.label}</strong>{" "}
-                        <span className="pill pill-primary">{src.plugin_name}</span>
+                  sources.map((src) => {
+                    const isOpen = expandedSourceIds.has(src.id);
+                    const isEditingThis = editingSourceId === src.id;
+                    const cfgEntries = Object.entries(src.config ?? {});
+                    const srcDesc = sourceDescriptors.find((d) => d.name === src.plugin_name);
+                    return (
+                      <div
+                        key={src.id}
+                        className="list-row"
+                        style={{ flexDirection: "column", alignItems: "stretch" }}
+                      >
+                        <div className="row-between">
+                          <div>
+                            <strong>{src.label}</strong>{" "}
+                            <span className="pill pill-primary">{src.plugin_name}</span>
+                          </div>
+                          <div className="row-gap">
+                            <button
+                              type="button"
+                              className="outline secondary btn-compact"
+                              aria-label={`${isOpen ? "Hide" : "View"} settings for ${src.label}`}
+                              onClick={() => {
+                                setExpandedSourceIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(src.id)) next.delete(src.id);
+                                  else next.add(src.id);
+                                  return next;
+                                });
+                                if (isOpen && isEditingThis) {
+                                  setEditingSourceId(null);
+                                }
+                              }}
+                            >
+                              {isOpen ? "Hide Settings" : "View Settings"}
+                            </button>
+                            {editable ? (
+                              <button
+                                type="button"
+                                className="outline btn-compact"
+                                aria-label={`Edit settings for ${src.label}`}
+                                onClick={() => {
+                                  setExpandedSourceIds((prev) => new Set(prev).add(src.id));
+                                  setEditingSourceId(src.id);
+                                  setEditSourceLabel(src.label);
+                                  setEditSourceCfg({
+                                    ...buildSchemaDefaults(srcDesc?.config_schema.properties),
+                                    ...(src.config ?? {}),
+                                  });
+                                }}
+                              >
+                                Edit
+                              </button>
+                            ) : null}
+                            {editable ? (
+                              <button
+                                type="button"
+                                className="outline secondary btn-compact"
+                                onClick={async () => {
+                                  await api.deleteSource(project.id, src.id);
+                                  setSources((prev) => prev.filter((item) => item.id !== src.id));
+                                }}
+                              >
+                                Remove
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {isOpen ? (
+                          <div
+                            className="provenance-panel"
+                            style={{ marginTop: "0.45rem", padding: "0.55rem 0.7rem" }}
+                            aria-label={`Settings for ${src.label}`}
+                          >
+                            {isEditingThis && editable ? (
+                              <form
+                                onSubmit={async (e) => {
+                                  e.preventDefault();
+                                  setErrorMsg(null);
+                                  setIsSavingSource(true);
+                                  try {
+                                    const updated = await api.updateSource(project.id, src.id, {
+                                      label: editSourceLabel,
+                                      config: editSourceCfg,
+                                    });
+                                    setSources((prev) =>
+                                      prev.map((item) => (item.id === src.id ? updated : item))
+                                    );
+                                    setEditingSourceId(null);
+                                    setNotice(`Updated settings for source "${updated.label}".`);
+                                  } catch (err) {
+                                    setErrorMsg(
+                                      err instanceof Error
+                                        ? err.message
+                                        : "Failed to update source settings"
+                                    );
+                                  } finally {
+                                    setIsSavingSource(false);
+                                  }
+                                }}
+                              >
+                                <label style={{ marginBottom: "0.5rem" }}>
+                                  Source Label
+                                  <input
+                                    aria-label={`Edit label for ${src.label}`}
+                                    value={editSourceLabel}
+                                    onChange={(e) => setEditSourceLabel(e.target.value)}
+                                    required
+                                  />
+                                </label>
+                                {srcDesc ? (
+                                  <PluginConfigForm
+                                    descriptor={srcDesc}
+                                    value={editSourceCfg}
+                                    onChange={setEditSourceCfg}
+                                  />
+                                ) : null}
+                                <div className="row-gap" style={{ marginTop: "0.45rem" }}>
+                                  <button
+                                    type="submit"
+                                    className="btn-compact"
+                                    aria-busy={isSavingSource}
+                                    disabled={isSavingSource}
+                                  >
+                                    {isSavingSource ? "Saving..." : "Save Settings"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="outline secondary btn-compact"
+                                    onClick={() => setEditingSourceId(null)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </form>
+                            ) : cfgEntries.length === 0 ? (
+                              <small className="muted">No custom configuration parameters stored.</small>
+                            ) : (
+                              <table className="striped" style={{ marginBottom: 0, fontSize: "0.82rem" }}>
+                                <tbody>
+                                  {cfgEntries.map(([k, v]) => (
+                                    <tr key={k}>
+                                      <td style={{ width: "32%", fontWeight: 600 }}>
+                                        {k.replace(/_/g, " ")}
+                                      </td>
+                                      <td>
+                                        <code>
+                                          {v === null || v === undefined || v === ""
+                                            ? "—"
+                                            : typeof v === "object"
+                                              ? JSON.stringify(v)
+                                              : String(v)}
+                                        </code>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            )}
+                          </div>
+                        ) : null}
                       </div>
-                      {editable ? (
-                        <button
-                          type="button"
-                          className="outline secondary btn-compact"
-                          onClick={async () => {
-                            await api.deleteSource(project.id, src.id);
-                            setSources((prev) => prev.filter((item) => item.id !== src.id));
-                          }}
-                        >
-                          Remove
-                        </button>
-                      ) : null}
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </article>
 
@@ -1077,6 +1303,9 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                 configuredFormat={project.config.output_format}
                 isSynthesizing={isSynthesizing}
                 editable={editable}
+                lensClassifications={effectiveLensClassifications}
+                isClassifying={isClassifyingLenses}
+                onClassifyLenses={handleClassifyLenses}
                 onGenerateSingle={(lens) => handleSynthesizeSingleRun(undefined, undefined, false, lens)}
                 onGenerateAll={handleSynthesizeAllLenses}
               />
@@ -1152,6 +1381,167 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                   }
                 />
               ))}
+            </section>
+          ) : null}
+
+          {step === "exports" ? (
+            <section>
+              <article>
+                <header className="row-between">
+                  <div>
+                    <h4 style={{ marginBottom: "0.15rem" }}>Step 5 · Specs &amp; Export</h4>
+                    <small className="muted">
+                      Pick a standard and format to generate, copy, or download your architecture
+                      specification.
+                    </small>
+                  </div>
+                  {editable ? (
+                    <button
+                      type="button"
+                      className="btn-compact"
+                      aria-busy={isSynthesizing}
+                      disabled={isSynthesizing}
+                      onClick={() =>
+                        void handleSynthesizeSingleRun(exportTarget, exportFormat, false, selectedLens)
+                      }
+                    >
+                      Generate Spec
+                    </button>
+                  ) : null}
+                </header>
+
+                <div
+                  className="row-between"
+                  style={{ flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.5rem" }}
+                >
+                  <div className="row-gap" style={{ alignItems: "center" }}>
+                    <small className="muted" style={{ fontWeight: 600 }}>
+                      Standard:
+                    </small>
+                    <div role="group" aria-label="Export Standard" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: "structurizr", label: "Structurizr" },
+                        { id: "calm", label: "FINOS CALM" },
+                        { id: "c4", label: "C4" },
+                      ].map((std) => (
+                        <button
+                          key={std.id}
+                          type="button"
+                          className={
+                            exportTarget === std.id ? "btn-compact" : "outline secondary btn-compact"
+                          }
+                          disabled={isSynthesizing}
+                          onClick={() => setExportTarget(std.id)}
+                        >
+                          {std.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="row-gap" style={{ alignItems: "center" }}>
+                    <small className="muted" style={{ fontWeight: 600 }}>
+                      Format:
+                    </small>
+                    <div role="group" aria-label="Export Format" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: "json", label: "JSON" },
+                        { id: "yaml", label: "YAML" },
+                        { id: "markdown", label: "Markdown" },
+                      ].map((fmt) => (
+                        <button
+                          key={fmt.id}
+                          type="button"
+                          className={
+                            exportFormat === fmt.id ? "btn-compact" : "outline secondary btn-compact"
+                          }
+                          disabled={isSynthesizing}
+                          onClick={() => setExportFormat(fmt.id)}
+                        >
+                          {fmt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              {isSynthesizing ? (
+                <GenerationProgress mode="synthesis" label={synthesizingLabel} />
+              ) : null}
+
+              {(() => {
+                const activeSpecRun =
+                  runs.find(
+                    (r) => r.output_target === exportTarget && r.output_format === exportFormat
+                  ) ??
+                  visibleRuns[0] ??
+                  runs[0];
+                if (!activeSpecRun) {
+                  return (
+                    <article className="provenance-panel">
+                      <p className="muted" style={{ marginBottom: 0 }}>
+                        No specification generated yet. Choose a standard and format above, then
+                        click <strong>Generate Spec</strong>.
+                      </p>
+                    </article>
+                  );
+                }
+                const ext =
+                  activeSpecRun.output_format === "markdown"
+                    ? "md"
+                    : activeSpecRun.output_format === "yaml"
+                      ? "yaml"
+                      : "json";
+                const filename = `${project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeSpecRun.output_target}.${ext}`;
+                return (
+                  <article>
+                    <header className="row-between">
+                      <div className="row-gap" style={{ alignItems: "center" }}>
+                        <strong>
+                          {activeSpecRun.output_target.toUpperCase()} ·{" "}
+                          {activeSpecRun.output_format.toUpperCase()}
+                        </strong>
+                        <span className={activeSpecRun.is_valid ? "pill pill-ok" : "pill pill-warn"}>
+                          {activeSpecRun.is_valid ? "Schema Valid" : "Validation Errors"}
+                        </span>
+                      </div>
+                      <div className="row-gap">
+                        <button
+                          type="button"
+                          className="outline secondary btn-compact"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(activeSpecRun.rendered_output);
+                            setNotice(`Copied ${filename} to clipboard.`);
+                          }}
+                        >
+                          Copy
+                        </button>
+                        <button
+                          type="button"
+                          className="outline btn-compact"
+                          onClick={() => {
+                            const blob = new Blob([activeSpecRun.rendered_output], {
+                              type: "text/plain;charset=utf-8",
+                            });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = filename;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                        >
+                          Download .{ext}
+                        </button>
+                      </div>
+                    </header>
+                    <pre className="code-block" style={{ maxHeight: "520px", overflow: "auto" }}>
+                      <code>{activeSpecRun.rendered_output}</code>
+                    </pre>
+                  </article>
+                );
+              })()}
             </section>
           ) : null}
 

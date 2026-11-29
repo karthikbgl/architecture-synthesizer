@@ -86,6 +86,46 @@ class SourceService:
             results.append(src)
         return results
 
+    def update_source(
+        self,
+        actor: UserRecord,
+        project_id: str,
+        source_id: str,
+        label: Optional[str] = None,
+        config: Optional[Dict[str, Any]] = None,
+    ) -> SourceRecord:
+        AuthService.require_roles(actor, [Role.ADMIN, Role.ARCHITECT])
+        self._projects.get_project(actor, project_id)
+        existing_rows = self._repo.list_sources(project_id)
+        match = next(((s, enc) for s, enc in existing_rows if s.id == source_id), None)
+        if match is None:
+            raise NotFoundError(f"Source {source_id!r} not found")
+        existing_src, existing_enc = match
+        previous_cfg = self._secrets.decrypt_config(existing_enc, mask=False)
+        merged_cfg = (
+            self._secrets.merge_preserving_masked(previous_cfg, config)
+            if config is not None
+            else previous_cfg
+        )
+        validated = self._plugins.validate_plugin_config(
+            PluginCategory.SOURCES, existing_src.plugin_name, merged_cfg
+        )
+        next_label = label.strip() if label is not None and label.strip() else existing_src.label
+        encrypted = self._secrets.encrypt_config(validated)
+        updated = self._repo.update_source(project_id, source_id, next_label, encrypted)
+        if updated is None:  # pragma: no cover
+            raise NotFoundError(f"Source {source_id!r} not found")
+        updated.config = self._secrets.mask(validated)
+        self._audit.record(
+            action="source.update",
+            actor_id=actor.id,
+            actor_email=actor.email,
+            resource_type="source",
+            resource_id=source_id,
+            details={"project_id": project_id, "plugin_name": existing_src.plugin_name},
+        )
+        return updated
+
     def delete_source(self, actor: UserRecord, project_id: str, source_id: str) -> None:
         AuthService.require_roles(actor, [Role.ADMIN, Role.ARCHITECT])
         self._projects.get_project(actor, project_id)
