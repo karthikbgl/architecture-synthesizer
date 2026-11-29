@@ -132,7 +132,6 @@ max-complexity = 12
 "tests/**/*.py" = ["S101", "S105", "S106", "S108"]
 
 [tool.mypy]
-python_version = "3.9"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
