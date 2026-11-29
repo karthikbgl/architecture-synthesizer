@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type {
   ArchitectureGraphEdge,
@@ -16,6 +16,7 @@ import {
   type MindwalkViewMode,
 } from "../utils/mindwalkLayout";
 import { populateMindwalkThreeScene } from "../utils/mindwalkThreeScene";
+import { RecursiveStructureDrawer } from "./RecursiveStructureDrawer";
 import { project3DTo2D } from "../utils/orbisLayout";
 
 interface Mindwalk3DViewProps {
@@ -45,9 +46,10 @@ export const Mindwalk3DView: React.FC<Mindwalk3DViewProps> = ({
   const [pan, setPan] = useState<{ x: number; y: number; z: number }>({ x: 0, y: 0, z: 0 });
   const [webglReady, setWebglReady] = useState(true);
 
+  const [expandedKinds, setExpandedKinds] = useState<Set<string>>(() => new Set());
   const simplified = useMemo(
-    () => simplifyArchitectureGraph(nodes, edges, detailLevel, true),
-    [nodes, edges, detailLevel]
+    () => simplifyArchitectureGraph(nodes, edges, detailLevel, true, expandedKinds),
+    [nodes, edges, detailLevel, expandedKinds]
   );
 
   const sceneData = useMemo(
@@ -115,14 +117,29 @@ export const Mindwalk3DView: React.FC<Mindwalk3DViewProps> = ({
     cameraStateRef.current = { yaw, pitch, zoom, autoRotate, targetX, targetY, targetZ };
   }, [yaw, pitch, zoom, autoRotate, focusedBuilding, pan]);
 
-  const focusBuilding = (nodeId: string | null): void => {
-    setFocusedId(nodeId);
-    setPan({ x: 0, y: 0, z: 0 });
-    if (nodeId) {
-      setAutoRotate(false);
-      setZoom((z) => Math.max(z, 1.75));
-    }
-  };
+  const focusBuilding = useCallback(
+    (nodeId: string | null): void => {
+      if (nodeId && nodeId.startsWith("grp-")) {
+        const kind = nodeId.slice(4);
+        setExpandedKinds((prev) => {
+          const next = new Set(prev);
+          next.add(kind);
+          return next;
+        });
+        const firstOfKind = nodes.find((n) => n.kind === kind);
+        setFocusedId(firstOfKind?.id ?? null);
+        setPan({ x: 0, y: 0, z: 0 });
+        return;
+      }
+      setFocusedId(nodeId);
+      setPan({ x: 0, y: 0, z: 0 });
+      if (nodeId) {
+        setAutoRotate(false);
+        setZoom((z) => Math.max(z, 1.75));
+      }
+    },
+    [nodes]
+  );
 
   const adjustZoom = (delta: number): void => {
     setZoom((z) => Number(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z + delta)).toFixed(2)));
@@ -230,7 +247,7 @@ export const Mindwalk3DView: React.FC<Mindwalk3DViewProps> = ({
       renderer.domElement.removeEventListener("click", handleClick);
       renderer.dispose();
     };
-  }, [sceneData, stateMap, focusedId, activeEvent?.nodeId, expanded]);
+  }, [sceneData, stateMap, focusedId, activeEvent?.nodeId, expanded, focusBuilding]);
 
   if (nodes.length === 0) {
     return (
@@ -271,7 +288,7 @@ export const Mindwalk3DView: React.FC<Mindwalk3DViewProps> = ({
       <div className="row-between" style={{ marginBottom: "0.55rem" }}>
         <div>
           <small className="muted">
-            <strong>Mindwalk 3D Codebase Map · {title}</strong> · {sceneData.districts.length}{" "}
+            <strong>3D Code City · {title}</strong> · {sceneData.districts.length}{" "}
             districts · {sceneData.buildings.length} buildings · {sceneData.edges.length} links
           </small>
         </div>
@@ -298,6 +315,7 @@ export const Mindwalk3DView: React.FC<Mindwalk3DViewProps> = ({
             value={detailLevel}
             onChange={(e) => {
               setFocusedId(null);
+              setExpandedKinds(new Set());
               setDetailLevel(e.target.value as DiagramDetailLevel);
             }}
           >
@@ -305,6 +323,22 @@ export const Mindwalk3DView: React.FC<Mindwalk3DViewProps> = ({
             <option value="balanced">Detail: Balanced</option>
             <option value="detailed">Detail: Detailed</option>
           </select>
+          {Array.from(expandedKinds).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className="outline secondary btn-compact"
+              onClick={() =>
+                setExpandedKinds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(kind);
+                  return next;
+                })
+              }
+            >
+              Collapse {kind}s ×
+            </button>
+          ))}
           <select
             aria-label="Mindwalk focus building"
             className="diagram-toolbar-select"
@@ -633,10 +667,16 @@ export const Mindwalk3DView: React.FC<Mindwalk3DViewProps> = ({
               </div>
             </div>
           ) : null}
+          <RecursiveStructureDrawer
+            nodes={nodes}
+            edges={edges}
+            selectedNodeId={focusedBuilding.node.id}
+            onSelectNode={focusBuilding}
+          />
         </div>
       ) : (
         <small className="muted" style={{ display: "block", marginTop: "0.45rem" }}>
-          Mindwalk deterministic 3D map · Drag to orbit · Shift+Drag to pan · Scroll or Zoom +/−
+          Deterministic 3D code city · Drag to orbit · Shift+Drag to pan · Scroll or Zoom +/−
           (up to 450%) · Scrub the timeline or press Play to replay Seen → Read → Modified as light.
         </small>
       )}

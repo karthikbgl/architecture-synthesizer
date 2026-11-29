@@ -223,7 +223,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                   setView("observability");
                 }}
               >
-                Langfuse Dashboard
+                Observability Dashboard
               </button>
             </li>
             <li>

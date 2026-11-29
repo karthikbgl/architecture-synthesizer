@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import re
-from typing import Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
@@ -64,17 +64,225 @@ def analyze_code_artifact(
         _analyze_sql(title, content, ontology, root_system_id)
 
 
+HTTP_METHODS = {"get", "post", "put", "patch", "delete", "options", "head"}
+PATH_PARAM_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _unparse_expr(node: Optional[ast.AST]) -> str:
+    if node is None:
+        return "Any"
+    if hasattr(ast, "unparse"):
+        try:
+            return str(ast.unparse(node))
+        except Exception:
+            return "Any"
+    return getattr(node, "id", "Any")
+
+
+def _extract_router_prefix_and_tags(tree: ast.AST) -> Tuple[str, List[str]]:
+    """Detect ``APIRouter(prefix=..., tags=[...])`` declarations in a Python module."""
+    prefix = ""
+    tags: List[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func_name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        if func_name != "APIRouter":
+            continue
+        for kw in node.keywords:
+            if kw.arg == "prefix" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                prefix = kw.value.value.rstrip("/")
+            elif kw.arg == "tags" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                tags = [
+                    str(elt.value)
+                    for elt in kw.value.elts
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                ]
+    return prefix, tags
+
+
+def _build_fn_signature(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    prefix = "async def " if isinstance(fn, ast.AsyncFunctionDef) else "def "
+    parts: List[str] = []
+    for arg in fn.args.args:
+        ann = f": {_unparse_expr(arg.annotation)}" if arg.annotation is not None else ""
+        parts.append(f"{arg.arg}{ann}")
+    ret = f" -> {_unparse_expr(fn.returns)}" if fn.returns is not None else ""
+    return f"{prefix}{fn.name}({', '.join(parts)}){ret}"
+
+
+def _extract_route_decorator(
+    dec: ast.AST, router_prefix: str, router_tags: List[str]
+) -> Optional[Dict[str, Any]]:
+    if not isinstance(dec, ast.Call) or not isinstance(dec.func, ast.Attribute):
+        return None
+    method = dec.func.attr.lower()
+    if method not in HTTP_METHODS:
+        return None
+    raw_path = ""
+    if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
+        raw_path = dec.args[0].value
+    full_path = f"{router_prefix}{raw_path}" if raw_path.startswith("/") or not raw_path else raw_path
+    full_path = full_path or "/"
+    response_model = ""
+    status_code = "201" if method == "post" else "200"
+    tags = list(router_tags)
+    for kw in dec.keywords:
+        if kw.arg == "response_model":
+            response_model = _unparse_expr(kw.value)
+        elif kw.arg == "status_code":
+            status_code = _unparse_expr(kw.value)
+        elif kw.arg == "tags" and isinstance(kw.value, (ast.List, ast.Tuple)):
+            tags = [
+                str(elt.value)
+                for elt in kw.value.elts
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+            ]
+    return {
+        "method": method.upper(),
+        "path": full_path,
+        "response_model": response_model,
+        "status_code": status_code,
+        "tags": tags,
+    }
+
+
+def _extract_endpoint_params(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef, route_path: str
+) -> List[Dict[str, Any]]:
+    path_params = set(PATH_PARAM_RE.findall(route_path))
+    num_defaults = len(fn.args.defaults)
+    first_default_idx = len(fn.args.args) - num_defaults
+    params: List[Dict[str, Any]] = []
+    for idx, arg in enumerate(fn.args.args):
+        if arg.arg in {"self", "cls", "request", "response"}:
+            continue
+        ann = _unparse_expr(arg.annotation)
+        has_default = idx >= first_default_idx
+        default_node = fn.args.defaults[idx - first_default_idx] if has_default else None
+        is_depends = isinstance(default_node, ast.Call) and (
+            getattr(default_node.func, "id", "") == "Depends"
+        )
+        if is_depends:
+            location = "dependency"
+        elif arg.arg in path_params:
+            location = "path"
+        elif ann[:1].isupper() and ann not in {"Any", "Optional", "List", "Dict", "str", "int", "bool"}:
+            location = "body"
+        else:
+            location = "query"
+        params.append(
+            {
+                "name": arg.arg,
+                "type": ann,
+                "in": location,
+                "required": not has_default,
+            }
+        )
+    return params
+
+
+def _extract_python_symbols_and_endpoints(
+    tree: ast.AST,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Return ``(endpoints, classes, functions)`` extracted from a Python module AST."""
+    router_prefix, router_tags = _extract_router_prefix_and_tags(tree)
+    endpoints: List[Dict[str, Any]] = []
+    classes: List[Dict[str, Any]] = []
+    functions: List[Dict[str, Any]] = []
+
+    body = getattr(tree, "body", [])
+    for node in body:
+        if isinstance(node, ast.ClassDef):
+            methods = [
+                {
+                    "name": item.name,
+                    "signature": _build_fn_signature(item),
+                    "description": (ast.get_docstring(item) or "").splitlines()[0]
+                    if ast.get_docstring(item)
+                    else "",
+                    "line": item.lineno,
+                }
+                for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            ][:20]
+            classes.append(
+                {
+                    "name": node.name,
+                    "description": (ast.get_docstring(node) or "").splitlines()[0]
+                    if ast.get_docstring(node)
+                    else "",
+                    "methods": methods,
+                    "line": node.lineno,
+                }
+            )
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            sig = _build_fn_signature(node)
+            doc = (ast.get_docstring(node) or "").strip()
+            route_meta: Optional[Dict[str, Any]] = None
+            for dec in node.decorator_list:
+                route_meta = _extract_route_decorator(dec, router_prefix, router_tags)
+                if route_meta is not None:
+                    break
+            if route_meta is not None:
+                ret_type = route_meta["response_model"] or _unparse_expr(node.returns)
+                endpoints.append(
+                    {
+                        "method": route_meta["method"],
+                        "path": route_meta["path"],
+                        "operation_id": node.name,
+                        "signature": sig,
+                        "description": doc or f"Handles {route_meta['method']} {route_meta['path']}",
+                        "parameters": _extract_endpoint_params(node, route_meta["path"]),
+                        "response_model": ret_type,
+                        "status_code": route_meta["status_code"],
+                        "tags": route_meta["tags"],
+                        "line": node.lineno,
+                    }
+                )
+            else:
+                functions.append(
+                    {
+                        "name": node.name,
+                        "signature": sig,
+                        "description": doc.splitlines()[0] if doc else "",
+                        "line": node.lineno,
+                    }
+                )
+    return endpoints, classes[:20], functions[:30]
+
+
 def _analyze_python(title: str, content: str, ontology: ArchitectureOntology, root_system_id: str) -> None:
     comp_id = slugify_id("comp", title.replace("/", "-").replace(".py", ""))
+    tree: Optional[ast.AST] = None
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        tree = None
+
+    endpoints, classes, functions = (
+        _extract_python_symbols_and_endpoints(tree) if tree is not None else ([], [], [])
+    )
+    mod_doc = (
+        (ast.get_docstring(tree) or "").splitlines()[0]
+        if isinstance(tree, ast.Module) and ast.get_docstring(tree)
+        else ""
+    )
+
     ontology.upsert_entity(
         OntologyEntity(
             id=comp_id,
             name=title,
             kind=OntologyEntityKind.COMPONENT,
             technology="Python",
+            description=mod_doc,
             parent_id=root_system_id,
             provenance=[title],
             confidence=0.9,
+            attributes={
+                "symbols": {"classes": classes, "functions": functions},
+                "endpoint_count": len(endpoints),
+            },
         )
     )
     ontology.upsert_relation(
@@ -87,34 +295,69 @@ def _analyze_python(title: str, content: str, ontology: ArchitectureOntology, ro
         )
     )
 
-    # Extract HTTP routes
-    for method, route in FASTAPI_ROUTE_RE.findall(content):
-        iface_id = slugify_id("iface", f"{method}-{route}")
-        ontology.upsert_entity(
-            OntologyEntity(
-                id=iface_id,
-                name=f"{method.upper()} {route}",
-                kind=OntologyEntityKind.INTERFACE,
-                technology="HTTP/REST",
-                parent_id=comp_id,
-                provenance=[title],
+    if endpoints:
+        for ep in endpoints:
+            iface_id = slugify_id("iface", f"{ep['method']}-{ep['path']}")
+            ontology.upsert_entity(
+                OntologyEntity(
+                    id=iface_id,
+                    name=f"{ep['method']} {ep['path']}",
+                    kind=OntologyEntityKind.INTERFACE,
+                    technology="HTTP/REST",
+                    description=str(ep["description"]),
+                    parent_id=comp_id,
+                    provenance=[f"{title}:{ep['line']}"],
+                    attributes={"openapi_operation": ep},
+                )
             )
-        )
-        ontology.upsert_relation(
-            OntologyRelation(
-                id=f"rel-{comp_id}-exposes-{iface_id}",
-                source_id=comp_id,
-                target_id=iface_id,
-                predicate=RelationPredicate.EXPOSES,
-                protocol="HTTPS",
-                provenance=[title],
+            ontology.upsert_relation(
+                OntologyRelation(
+                    id=f"rel-{comp_id}-exposes-{iface_id}",
+                    source_id=comp_id,
+                    target_id=iface_id,
+                    predicate=RelationPredicate.EXPOSES,
+                    protocol="HTTPS",
+                    provenance=[title],
+                )
             )
-        )
+    else:
+        for method, route in FASTAPI_ROUTE_RE.findall(content):
+            iface_id = slugify_id("iface", f"{method}-{route}")
+            ontology.upsert_entity(
+                OntologyEntity(
+                    id=iface_id,
+                    name=f"{method.upper()} {route}",
+                    kind=OntologyEntityKind.INTERFACE,
+                    technology="HTTP/REST",
+                    parent_id=comp_id,
+                    provenance=[title],
+                    attributes={
+                        "openapi_operation": {
+                            "method": method.upper(),
+                            "path": route,
+                            "operation_id": slugify_id("op", f"{method}-{route}"),
+                            "signature": f"{method.upper()} {route}",
+                            "description": f"HTTP {method.upper()} endpoint at {route}",
+                            "parameters": [],
+                            "response_model": "Any",
+                            "status_code": "200",
+                            "tags": [],
+                        }
+                    },
+                )
+            )
+            ontology.upsert_relation(
+                OntologyRelation(
+                    id=f"rel-{comp_id}-exposes-{iface_id}",
+                    source_id=comp_id,
+                    target_id=iface_id,
+                    predicate=RelationPredicate.EXPOSES,
+                    protocol="HTTPS",
+                    provenance=[title],
+                )
+            )
 
-    # Parse AST safely to detect external datastore/service dependencies
-    try:
-        tree = ast.parse(content)
-    except SyntaxError:
+    if tree is None:
         return
 
     imports: List[str] = []

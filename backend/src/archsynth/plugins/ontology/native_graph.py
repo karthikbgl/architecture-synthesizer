@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Type
+from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, Type
 
 from pydantic import BaseModel, Field
 
@@ -20,8 +20,12 @@ from archsynth.domain.ontology import (
     RelationPredicate,
     slugify_id,
 )
+from archsynth.plugins.analyzers.hierarchy_builder import build_recursive_code_hierarchy
 from archsynth.plugins.analyzers.static_code import analyze_code_artifact
 from archsynth.plugins.analyzers.static_doc import analyze_text_artifact
+from archsynth.plugins.analyzers.treesitter_networkx_analyzer import (
+    analyze_codebase_with_treesitter_networkx,
+)
 from archsynth.plugins.base import LLMProviderPlugin, OntologyPlugin, SkillPlugin
 from archsynth.skills.loader import load_builtin_skills
 from archsynth.utils.map_reduce_pipeline import run_two_stage_map_reduce
@@ -57,6 +61,14 @@ class NativeOntologyConfig(BaseModel):
         default_factory=list,
         description="Skill IDs to disable during Map-Reduce architectural detection.",
     )
+    code_analyzer: Literal["static_ast", "treesitter_networkx", "hybrid"] = Field(
+        default="static_ast",
+        description=(
+            "Source code analyzer: 'static_ast' (default multi-language AST), "
+            "'treesitter_networkx' (polyglot Tree-sitter + NetworkX code graph, centrality & communities), "
+            "or 'hybrid' (both combined)."
+        ),
+    )
 
 
 class NativeGraphOntologyPlugin(OntologyPlugin):
@@ -71,6 +83,20 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
 
     def __init__(self, skills: Optional[Sequence[SkillPlugin]] = None) -> None:
         self._skills: List[SkillPlugin] = list(skills) if skills is not None else load_builtin_skills()
+
+    @staticmethod
+    def _run_optional_code_analyzers(
+        parsed: NativeOntologyConfig,
+        artifacts: Sequence[IngestedArtifact],
+        ontology: ArchitectureOntology,
+        root_system_id: str,
+    ) -> None:
+        if parsed.code_analyzer in {"treesitter_networkx", "hybrid"}:
+            ontology.metadata["networkx_code_graph"] = analyze_codebase_with_treesitter_networkx(
+                artifacts=artifacts,
+                ontology=ontology,
+                root_system_id=root_system_id,
+            )
 
     def discover(
         self,
@@ -154,6 +180,14 @@ class NativeGraphOntologyPlugin(OntologyPlugin):
                 prompt_snippets.append(
                     f"### {artifact.title} ({artifact.artifact_type})\n{artifact.content[:1200]}"
                 )
+
+        if has_code_artifacts:
+            ontology.metadata["hierarchy_summary"] = build_recursive_code_hierarchy(
+                artifacts=artifacts,
+                ontology=ontology,
+                root_system_id=root_system_id,
+            )
+            self._run_optional_code_analyzers(parsed, artifacts, ontology, root_system_id)
 
         if use_map_reduce:
             domain_map = run_two_stage_map_reduce(

@@ -43,6 +43,7 @@ class OntologyService:
         engine_override: Optional[str] = None,
         read_channels: Optional[List[str]] = None,
         force_rebuild: bool = False,
+        code_analyzer: Optional[str] = None,
     ) -> ArchitectureOntology:
         """Execute Discover -> Ground across selected project sources and persist snapshot."""
         AuthService.require_roles(actor, [Role.ADMIN, Role.ARCHITECT])
@@ -50,11 +51,15 @@ class OntologyService:
         artifacts = self._ingestion.collect_artifacts(actor, project_id, read_channels=read_channels)
         latest = self._repo.get_latest_ontology(project_id)
         # Clean rebuild when force_rebuild is requested or when scoped to specific read channels
-        existing = None if (force_rebuild or read_channels) else latest
+        existing = None if (force_rebuild or read_channels or code_analyzer) else latest
 
         engine_name = engine_override or project.config.ontology_engine
         ont_plugin = self._registry.get_ontology(engine_name)
         llm_plugin = self._registry.get_llm(project.config.llm_provider)
+
+        effective_ont_cfg = dict(project.config.ontology_config)
+        if code_analyzer:
+            effective_ont_cfg["code_analyzer"] = code_analyzer
 
         ontology = ont_plugin.discover(
             project_id=project.id,
@@ -63,7 +68,7 @@ class OntologyService:
             existing=existing,
             llm_provider=llm_plugin,
             llm_config=project.config.llm_config,
-            config=project.config.ontology_config,
+            config=effective_ont_cfg,
         )
         if existing is None and latest is not None:
             ontology.version = latest.version + 1

@@ -16,6 +16,7 @@ import type {
   ArchitectureLensId,
   ArchitectureOntology,
   ChatMessageRecord,
+  CodeAnalyzerMode,
   PluginCatalog,
   ProjectConfig,
   ProjectRecord,
@@ -69,7 +70,7 @@ const JOURNEY_STEPS: Array<{
     title: "4. Architecture Lens",
     subtitle: "Solution, Enterprise, Security, Data...",
   },
-  { id: "observability", ariaLabel: "Langfuse", title: "5. Monitor (Langfuse)", subtitle: "Traces & guardrail scores" },
+  { id: "observability", ariaLabel: "Observability", title: "5. Monitor & Telemetry", subtitle: "Traces & guardrail scores" },
 ];
 
 interface ProjectWorkspaceProps {
@@ -118,6 +119,9 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
     "diagram",
     "conversation",
   ]);
+  const [codeAnalyzer, setCodeAnalyzer] = useState<CodeAnalyzerMode>(
+    (project.config.ontology_config?.code_analyzer as CodeAnalyzerMode | undefined) ?? "static_ast"
+  );
   const [draftConfig, setDraftConfig] = useState<ProjectConfig>({
     ...project.config,
     guardrails: { ...DEFAULT_GUARDRAILS, ...(project.config.guardrails ?? {}) },
@@ -323,7 +327,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
     setErrorMsg(null);
     const updated = await api.updateProject(project.id, draftConfig);
     onProjectUpdated(updated);
-    setNotice("Project template, LLM, guardrails, ontology, and Langfuse settings saved.");
+    setNotice("Project template, LLM, guardrails, ontology, and telemetry settings saved.");
   };
 
   const toggleChannel = (ch: ReadChannel): void => {
@@ -355,6 +359,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
           read_channels: channelsArg,
           auto_select_target: autoSelectTarget,
           force_regenerate: forceRegenerate,
+          code_analyzer: codeAnalyzer,
         });
         setRuns((prev) => {
           const seen = new Set(generated.map((r) => r.id));
@@ -374,7 +379,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
         setSynthesizingLabel("");
       }
     },
-    [api, project.config.output_format, project.id, selectedChannels]
+    [api, codeAnalyzer, project.config.output_format, project.id, selectedChannels]
   );
 
   // Automatically generate artifacts across all architect personas when opening Step 4 if none exist yet
@@ -412,6 +417,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
         read_channels: channelsArg,
         force_regenerate: forceRegenerate,
         architecture_lens: activeLensId,
+        code_analyzer: codeAnalyzer,
       });
       const taggedRun: SynthesisRunRecord = run.summary.architecture_lens
         ? run
@@ -723,13 +729,13 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
               <article>
                 <header>
                   <h4 style={{ marginBottom: 0 }}>
-                    Step 1 · Template, LLM, Guardrails &amp; Langfuse Configuration
+                    Step 1 · Template, LLM, Guardrails &amp; Telemetry Configuration
                   </h4>
                 </header>
               <form onSubmit={(e) => void handleSaveConfig(e)}>
                 <div className="grid">
                   <label>
-                    Workflow Template (LangGraph / LangChain)
+                    Workflow Template
                     <select
                       aria-label="Workflow Template"
                       value={draftConfig.template_id ?? ""}
@@ -901,7 +907,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                   </summary>
                   {(plugins.guardrails ?? []).length > 0 ? (
                     <label style={{ marginTop: "0.4rem" }}>
-                      Guardrails Adapter (NeMo / Meta Llama Guard / BYO)
+                      Guardrails Adapter
                       <select
                         aria-label="Guardrails Adapter"
                         value={draftConfig.guardrail_provider ?? "native_guardrails"}
@@ -1065,6 +1071,8 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                 totalRunCount={latestRunsByPersona.length}
                 selectedChannels={selectedChannels}
                 onToggleChannel={toggleChannel}
+                codeAnalyzer={codeAnalyzer}
+                onChangeCodeAnalyzer={setCodeAnalyzer}
                 configuredTarget={project.config.output_target}
                 configuredFormat={project.config.output_format}
                 isSynthesizing={isSynthesizing}

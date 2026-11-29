@@ -54,10 +54,10 @@ class LlamaGuardAdapter(NativeGuardrailsAdapter):
     """Meta Llama Guard safety classifier adapter for Gate 2 (Input) and Gate 4 (Output)."""
 
     name = "llama_guard"
-    display_name = "Meta Llama Guard"
+    display_name = "Safety Classifier Guardrails (OpenAI-Compatible)"
     description = (
-        "Connects ArchSynth's 4-gate pipeline to Meta Llama Guard (via Ollama, vLLM, or OpenAI-compatible "
-        "inference API) to classify prompt and response safety across MLCommons S1-S14 categories."
+        "Connects ArchSynth's 4-gate pipeline to a safety classifier model (via local or OpenAI-compatible "
+        "inference API) to classify prompt and response safety across standard risk categories."
     )
     config_model: Type[BaseModel] = LlamaGuardConfig
 

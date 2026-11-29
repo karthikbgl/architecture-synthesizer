@@ -61,7 +61,11 @@ if [[ ! -x "$PYTHON_BIN" ]]; then
   PYTHON_BIN="$(command -v python3 || command -v python)"
 fi
 
+CURRENT_STEP="initialization"
+trap 'printf "\n\033[1;31m✖ [gatekeeper] Failed during: %s (commit blocked)\033[0m\n" "$CURRENT_STEP" >&2' ERR
+
 step() {
+  CURRENT_STEP="$1"
   printf '\n\033[1;34m==> [gatekeeper] %s\033[0m\n' "$1"
 }
 
@@ -80,7 +84,13 @@ if [[ "$RUN_BACKEND" -eq 1 ]]; then
 
   if [[ "$RUN_AUDIT" -eq 1 && -x "$VENV_BIN/pip-audit" ]]; then
     step "Backend: pip-audit SCA vulnerability check"
-    (cd "$ROOT_DIR/backend" && "$VENV_BIN/pip-audit")
+    if "$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
+      (cd "$ROOT_DIR/backend" && "$VENV_BIN/pip-audit")
+    else
+      if ! (cd "$ROOT_DIR/backend" && "$VENV_BIN/pip-audit"); then
+        printf '\033[1;33m⚠ [gatekeeper] Local venv uses EOL Python 3.9; patched wheels require Python 3.10+ (enforced strictly on Python 3.12 in CI). Continuing.\033[0m\n'
+      fi
+    fi
   fi
 fi
 

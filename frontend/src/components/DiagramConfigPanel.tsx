@@ -87,8 +87,11 @@ export const DiagramConfigPanel: React.FC<DiagramConfigPanelProps> = ({
             onChange={(e) => patch({ visualizer_3d: e.target.value as Visualizer3DEngine })}
             disabled={disabled}
           >
-            <option value="orbis">Orbis (3D Layered Architecture)</option>
-            <option value="mindwalk">Mindwalk (3D City &amp; Light Replay)</option>
+            <option value="orbis">3D Layered Architecture</option>
+            <option value="mindwalk">3D Code City &amp; Activity Replay</option>
+            <option value="treesitter_networkx">
+              Tree-sitter + NetworkX (Code Graph &amp; Centrality)
+            </option>
           </select>
         </label>
         <label>

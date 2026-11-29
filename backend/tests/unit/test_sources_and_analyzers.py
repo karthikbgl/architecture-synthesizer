@@ -181,10 +181,13 @@ def test_github_url_normalization_and_default_branch_fallback() -> None:
         return httpx.Response(404)
 
     fb_client = SafeHttpClient(allow_private=True, transport=httpx.MockTransport(fallback_handler))
+    schema_props = GitHubSourcePlugin().config_model.model_json_schema()["properties"]
+    assert "owner" not in schema_props
+    assert "repo" in schema_props
+
     gh_url = GitHubSourcePlugin().ingest(
         "s-gh-url",
         {
-            "owner": "HKUDS",
             "repo": "https://github.com/HKUDS/CLI-Anything.git",
             "api_base_url": "",
             "branch": "",
@@ -193,6 +196,9 @@ def test_github_url_normalization_and_default_branch_fallback() -> None:
     )
     assert len(gh_url) == 1
     assert gh_url[0].metadata["branch"] == "master"
+
+    with pytest.raises(ValueError, match="Repository must be a GitHub URL"):
+        GitHubSourcePlugin().config_model.model_validate({"repo": "missing-owner-repo"})
 
 
 def test_github_raw_and_rate_limit_zip_fallback() -> None:

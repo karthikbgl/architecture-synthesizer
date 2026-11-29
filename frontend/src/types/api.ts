@@ -26,6 +26,8 @@ export interface TokenResponse {
   user: UserRecord;
 }
 
+export type CodeAnalyzerMode = "static_ast" | "treesitter_networkx" | "hybrid";
+
 export interface JsonSchemaProperty {
   type?: string;
   title?: string;
@@ -82,7 +84,7 @@ export type DiagramFramework =
   | "archimate"
   | "fsi_payments";
 
-export type Visualizer3DEngine = "orbis" | "mindwalk";
+export type Visualizer3DEngine = "orbis" | "mindwalk" | "treesitter_networkx";
 export type DiagramDetailLevel = "simple" | "balanced" | "detailed";
 
 export interface DiagramStyleConfig {
@@ -315,8 +317,10 @@ export interface ArchitectureGraphNode {
   kind: string;
   technology?: string;
   description?: string;
+  parent_id?: string | null;
   certified?: boolean;
   provenance?: string[];
+  metadata?: Record<string, unknown>;
 }
 
 export interface ArchitectureGraphEdge {

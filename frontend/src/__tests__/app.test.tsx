@@ -490,11 +490,11 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await waitFor(() => expect(screen.getByText("repo.zip")).toBeInTheDocument());
     await user.click(screen.getAllByRole("button", { name: "Remove" })[0]);
 
-    // Ontology & NVIDIA Eval tab (including 3D Layered Orbis toggle)
+    // Ontology & Eval tab (including 3D Layered View toggle)
     await user.click(screen.getByRole("button", { name: "Ontology" }));
-    await user.click(screen.getByRole("button", { name: /Build \(NVIDIA Auto Ontology\)/i }));
+    await user.click(screen.getByRole("button", { name: /Build \(Auto-Ontology\)/i }));
     await waitFor(() => expect(screen.getByText(/Ontology v1 built/i)).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "3D Layered (Orbis)" }));
+    await user.click(screen.getByRole("button", { name: "3D Layered View" }));
     await user.click(screen.getByRole("button", { name: "2D Layered Diagram" }));
     await user.click(screen.getByRole("button", { name: "Certify" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Uncertify" })).toBeInTheDocument());
@@ -572,10 +572,10 @@ describe("ArchSynth End-to-End UI Flow", () => {
     fireEvent.keyDown(rightSplitter, { key: "ArrowRight" });
     fireEvent.doubleClick(rightSplitter);
 
-    // Project Langfuse Observability tab
-    await user.click(screen.getByRole("button", { name: "Langfuse" }));
+    // Project Observability tab
+    await user.click(screen.getByRole("button", { name: "Observability" }));
     await waitFor(() =>
-      expect(screen.getByText(/Langfuse Monitoring & LLM Observability Dashboard/i)).toBeInTheDocument()
+      expect(screen.getByText(/Monitoring & LLM Observability Dashboard/i)).toBeInTheDocument()
     );
     await user.click(screen.getByRole("button", { name: "synthesis.calm" }));
     await user.click(screen.getByRole("button", { name: "Refresh Telemetry" }));
@@ -596,7 +596,7 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getAllByRole("button", { name: "Spin Off Project" })[0]);
     await waitFor(() => expect(screen.getByText("Spun Off App")).toBeInTheDocument());
 
-    await user.click(screen.getByRole("button", { name: "Langfuse Dashboard" }));
+    await user.click(screen.getByRole("button", { name: "Observability Dashboard" }));
     await waitFor(() => expect(screen.getByText("Total Traces")).toBeInTheDocument());
 
     // Back to Projects and Sign Out

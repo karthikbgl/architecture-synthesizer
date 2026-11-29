@@ -8,6 +8,7 @@ export interface SimplifiedGraphNode extends ArchitectureGraphNode {
   isGroup?: boolean;
   groupedCount?: number;
   groupedNames?: string[];
+  groupedItems?: ArchitectureGraphNode[];
 }
 
 export interface SimplifiedGraphResult {
@@ -40,7 +41,8 @@ export function simplifyArchitectureGraph(
   rawNodes: ArchitectureGraphNode[],
   rawEdges: ArchitectureGraphEdge[],
   detailLevel: DiagramDetailLevel = "simple",
-  showControls = true
+  showControls = true,
+  expandedKinds?: ReadonlySet<string>
 ): SimplifiedGraphResult {
   const filteredNodes = showControls
     ? rawNodes
@@ -85,7 +87,8 @@ export function simplifyArchitectureGraph(
 
       for (const node of ranked) {
         const cur = perKindCount.get(node.kind) ?? 0;
-        if (keptNodes.length < maxTotal && cur < maxPerKind) {
+        const isKindExpanded = expandedKinds?.has(node.kind) ?? false;
+        if (isKindExpanded || (keptNodes.length < maxTotal && cur < maxPerKind)) {
           keptNodes.push(node);
           perKindCount.set(node.kind, cur + 1);
         } else {
@@ -107,11 +110,12 @@ export function simplifyArchitectureGraph(
           id: grpId,
           name: `+${hiddenItems.length} ${pluralKindLabel(kind, hiddenItems.length)}`,
           kind,
-          technology: "Click to expand",
+          technology: "Click to inspect or expand",
           description: `Grouped ${hiddenItems.length} ${kind.replace("_", " ")} elements: ${sample}${hiddenItems.length > 4 ? "…" : ""}`,
           isGroup: true,
           groupedCount: hiddenItems.length,
           groupedNames: hiddenItems.map((n) => n.name),
+          groupedItems: hiddenItems,
         });
         hiddenItems.forEach((item) => remap.set(item.id, grpId));
       });

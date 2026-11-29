@@ -125,7 +125,11 @@ class SourceService:
             if src.plugin_name == "conversational":
                 has_conv_source = True
             plugin = self._registry.get_source(src.plugin_name)
-            artifacts.extend(plugin.ingest(source_id=src.id, config=src.config, context=context))
+            ingested = plugin.ingest(source_id=src.id, config=src.config, context=context)
+            for item in ingested:
+                item.metadata.setdefault("source_label", src.label)
+                item.metadata.setdefault("source_plugin", src.plugin_name)
+            artifacts.extend(ingested)
 
         if chat_messages and not has_conv_source:
             conv_plugin = self._registry.get_source("conversational")

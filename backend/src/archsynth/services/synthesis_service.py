@@ -73,6 +73,7 @@ class SynthesisService:
         auto_select_target: bool = False,
         force_regenerate: bool = False,
         architecture_lens: Optional[str] = None,
+        code_analyzer: Optional[str] = None,
     ) -> SynthesisRunRecord:
         AuthService.require_roles(actor, [Role.ADMIN, Role.ARCHITECT])
         project = self._projects.get_project(actor, project_id, include_secrets=True)
@@ -80,6 +81,9 @@ class SynthesisService:
 
         lens_profile = get_architecture_lens(architecture_lens)
         effective_diagram_cfg = apply_lens_diagram_config(project.config.diagram_config, architecture_lens)
+        effective_code_analyzer = code_analyzer or (
+            "treesitter_networkx" if effective_diagram_cfg.visualizer_3d == "treesitter_networkx" else None
+        )
 
         resolved_target = output_target_override or project.config.output_target
         format_name = output_format_override or project.config.output_format
@@ -103,8 +107,9 @@ class SynthesisService:
                     project_id,
                     read_channels=read_channels,
                     force_rebuild=force_regenerate,
+                    code_analyzer=effective_code_analyzer,
                 )
-                if (rebuild_ontology or read_channels or force_regenerate)
+                if (rebuild_ontology or read_channels or force_regenerate or effective_code_analyzer)
                 else self._ontology.get_ontology(actor, project_id)
             )
             st["ontology"] = ont
@@ -200,6 +205,9 @@ class SynthesisService:
                 "file_extension": serializer.file_extension,
                 "auto_selected_target": auto_select_target and not output_target_override,
                 "force_regenerated": force_regenerate,
+                "code_analyzer": effective_code_analyzer
+                or str(project.config.ontology_config.get("code_analyzer", "static_ast")),
+                "networkx_code_graph": ontology.metadata.get("networkx_code_graph"),
                 "architecture_lens": lens_profile,
                 "read_profile": ontology.metadata.get("read_profile", {}),
                 "artifacts": build_architecture_artifacts(
@@ -272,15 +280,17 @@ class SynthesisService:
         read_channels: Optional[List[str]] = None,
         auto_select_target: bool = False,
         force_regenerate: bool = False,
+        code_analyzer: Optional[str] = None,
     ) -> List[SynthesisRunRecord]:
         """Build the ontology once and synthesize tailored artifacts for every Architecture Lens persona."""
         AuthService.require_roles(actor, [Role.ADMIN, Role.ARCHITECT])
-        if rebuild_ontology or read_channels or force_regenerate:
+        if rebuild_ontology or read_channels or force_regenerate or code_analyzer:
             self._ontology.build_ontology(
                 actor,
                 project_id,
                 read_channels=read_channels,
                 force_rebuild=force_regenerate,
+                code_analyzer=code_analyzer,
             )
 
         generated: List[SynthesisRunRecord] = []

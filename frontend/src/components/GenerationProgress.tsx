@@ -10,7 +10,7 @@ const STAGES: Record<"synthesis" | "ontology", string[]> = {
     "Reading attached sources & repositories",
     "Discovering & grounding semantic ontology",
     "Rendering Visual SVG Diagram, Blueprint & Mermaid",
-    "Validating schema conformance & logging Langfuse trace",
+    "Validating schema conformance & logging telemetry trace",
   ],
   ontology: [
     "Reading code, documentation & diagrams from sources",

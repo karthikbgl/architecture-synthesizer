@@ -589,3 +589,205 @@
   display: block;
   margin: 0 auto;
 }
+
+/* =============================================================================
+   Microsoft Teams-Style Architecture Hierarchy Explorer (2-Pane Tree + Focus)
+   ============================================================================= */
+.hierarchy-shell {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .hierarchy-shell {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hierarchy-tree-rail {
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 10px;
+  padding: 0.7rem;
+  background: var(--pico-card-background-color);
+  max-height: 620px;
+  display: flex;
+  flex-direction: column;
+}
+
+.hierarchy-tree-scroll {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.hierarchy-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 6px;
+  padding: 0.12rem 0.2rem;
+}
+
+.hierarchy-tree-row-active {
+  background: color-mix(in srgb, var(--pico-primary) 14%, transparent);
+}
+
+.hierarchy-chevron {
+  all: unset;
+  cursor: pointer;
+  width: 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--pico-muted-color);
+}
+
+.hierarchy-chevron-spacer {
+  display: inline-block;
+  width: 1rem;
+}
+
+.hierarchy-tree-label {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  padding: 0.2rem 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.hierarchy-tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hierarchy-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.hierarchy-stage {
+  display: flex;
+  flex-direction: column;
+}
+
+.hierarchy-ancestors {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hierarchy-ancestor-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--pico-muted-border-color);
+  background: var(--pico-card-background-color);
+  color: var(--pico-color);
+  font-size: 0.82rem;
+  width: auto;
+  margin-bottom: 0;
+}
+
+.hierarchy-connector {
+  width: 2px;
+  height: 18px;
+  background: var(--pico-muted-border-color);
+  margin: 0 auto;
+}
+
+.hierarchy-focus-card {
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  background: var(--pico-card-background-color);
+}
+
+.hierarchy-child-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.6rem;
+}
+
+.hierarchy-child-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--pico-muted-border-color);
+  background: var(--pico-card-background-color);
+  color: var(--pico-color);
+  font-size: 0.84rem;
+  margin-bottom: 0;
+  cursor: pointer;
+}
+
+.hierarchy-child-card:hover {
+  border-color: var(--pico-primary);
+}
+
+/* Folder-Aligned Side-by-Side Workspace Columns (e.g., frontend | backend) */
+.hierarchy-columns-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.hierarchy-column-card {
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 10px;
+  background: var(--pico-card-background-color);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.hierarchy-column-header {
+  padding: 0.55rem 0.75rem;
+  background: var(--pico-card-sectioning-background-color);
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hierarchy-column-body {
+  padding: 0.5rem 0.65rem;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.hierarchy-column-branch {
+  border-left: 1px solid var(--pico-muted-border-color);
+  margin-left: 0.42rem;
+  padding-left: 0.55rem;
+}
+
+/* Compact, wrapping tab strip for OutputPreview & OntologyEvalPanel */
+.artifact-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.artifact-tab-bar > button {
+  width: auto;
+  margin: 0;
+  padding: 0.28rem 0.6rem;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  border-radius: 6px;
+  white-space: nowrap;
+}

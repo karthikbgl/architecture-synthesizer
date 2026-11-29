@@ -52,10 +52,10 @@ class NemoGuardrailsAdapter(NativeGuardrailsAdapter):
     """NVIDIA NeMo Guardrails adapter (Colang input/retrieval/output rails + native defense-in-depth)."""
 
     name = "nemo_guardrails"
-    display_name = "NVIDIA NeMo Guardrails"
+    display_name = "Programmable Guardrails Server (REST / Colang)"
     description = (
-        "Connects ArchSynth's 4-gate pipeline to NVIDIA NeMo Guardrails (Colang input, retrieval, "
-        "and output rails via HTTP server or SDK) with graceful fallback to native checks."
+        "Connects ArchSynth's 4-gate pipeline to an external programmable guardrails server "
+        "(input, retrieval, and output rails via HTTP or SDK) with graceful fallback to native checks."
     )
     config_model: Type[BaseModel] = NemoGuardrailsConfig
 

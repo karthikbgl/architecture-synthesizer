@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -110,6 +110,7 @@ class SynthesizeRequest(BaseModel):
             "data_architect|information_architect|cloud_platform_architect)$"
         ),
     )
+    code_analyzer: Optional[Literal["static_ast", "treesitter_networkx", "hybrid"]] = None
 
 
 class UpdateArtifactRunRequest(BaseModel):

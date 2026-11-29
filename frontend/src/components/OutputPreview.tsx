@@ -12,9 +12,11 @@ import {
   triggerFileDownload,
 } from "../utils/format";
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
+import { ArchitectureHierarchyExplorer } from "./ArchitectureHierarchyExplorer";
 import { MermaidView } from "./MermaidView";
 import { Mindwalk3DView } from "./Mindwalk3DView";
 import { Orbis3DArchitectureView } from "./Orbis3DArchitectureView";
+import { TreeSitterNetworkXView } from "./TreeSitterNetworkXView";
 
 interface OutputPreviewProps {
   run: SynthesisRunRecord;
@@ -36,10 +38,12 @@ interface OutputPreviewProps {
 
 type ArtifactTab =
   | "summary"
+  | "hierarchy"
   | "diagram"
   | "mermaidView"
   | "orbis3d"
   | "mindwalk3d"
+  | "treesitter_networkx"
   | "blueprint"
   | "mermaid"
   | "spec";
@@ -351,8 +355,8 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
       ) : null}
 
       {bundle ? (
-        <div className="row-between" style={{ marginBottom: "0.75rem" }}>
-          <div role="group" style={{ marginBottom: 0 }}>
+        <div className="row-between" style={{ marginBottom: "0.75rem", gap: "0.5rem" }}>
+          <div className="artifact-tab-bar">
             {bundle.application_summary ? (
               <button
                 type="button"
@@ -365,6 +369,16 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
                 App Summary
               </button>
             ) : null}
+            <button
+              type="button"
+              className={activeTab === "hierarchy" ? "" : "outline secondary"}
+              onClick={() => {
+                setIsEditing(false);
+                setActiveTab("hierarchy");
+              }}
+            >
+              Hierarchy Explorer
+            </button>
             <button
               type="button"
               className={activeTab === "diagram" ? "" : "outline secondary"}
@@ -393,7 +407,7 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
                 setActiveTab("orbis3d");
               }}
             >
-              3D Layered (Orbis)
+              3D Layered View
             </button>
             <button
               type="button"
@@ -403,7 +417,17 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
                 setActiveTab("mindwalk3d");
               }}
             >
-              3D City (Mindwalk)
+              3D Code City
+            </button>
+            <button
+              type="button"
+              className={activeTab === "treesitter_networkx" ? "" : "outline secondary"}
+              onClick={() => {
+                setIsEditing(false);
+                setActiveTab("treesitter_networkx");
+              }}
+            >
+              Code Graph (Tree-sitter + NetworkX)
             </button>
             <button
               type="button"
@@ -737,6 +761,12 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
             </div>
           ) : null}
         </section>
+      ) : activeTab === "hierarchy" && bundle ? (
+        <ArchitectureHierarchyExplorer
+          title={`${run.output_target.toUpperCase()} Architecture`}
+          nodes={bundle.graph_nodes}
+          edges={bundle.graph_edges}
+        />
       ) : activeTab === "diagram" && bundle ? (
         <ArchitectureDiagram
           title={`${run.output_target.toUpperCase()} Visual Architecture`}
@@ -768,6 +798,15 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
           nodes={bundle.graph_nodes}
           edges={bundle.graph_edges}
           processedArtifacts={processedArtifacts}
+        />
+      ) : activeTab === "treesitter_networkx" && bundle ? (
+        <TreeSitterNetworkXView
+          title={`${run.output_target.toUpperCase()} Architecture`}
+          nodes={bundle.graph_nodes}
+          edges={bundle.graph_edges}
+          codeGraph={
+            (run.summary.networkx_code_graph as Record<string, unknown> | undefined) ?? null
+          }
         />
       ) : activeTab === "blueprint" && bundle ? (
         <pre className="code-output">{bundle.markdown_blueprint}</pre>

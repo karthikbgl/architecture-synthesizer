@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "archsynth"
 version = "0.1.0"
-description = "Ontology-driven, plug-and-play architecture synthesis platform (C4, Structurizr, CALM) with NVIDIA auto-ontology & auto-ontology-eval integration"
+description = "Ontology-driven, plug-and-play architecture synthesis platform (C4, Structurizr, CALM) with semantic auto-ontology & evaluation integration"
 requires-python = ">=3.9"
 license = { text = "Apache-2.0" }
 dependencies = [
@@ -40,6 +40,11 @@ langchain = [
 ]
 observability = [
     "langfuse>=2.50.0,<4.0",
+]
+codegraph = [
+    "networkx>=3.2,<4.0",
+    "tree-sitter>=0.22.0,<1.0",
+    "tree-sitter-language-pack>=0.6.0,<1.0; python_version>='3.10'",
 ]
 dev = [
     "pytest>=8.3.0,<10.0",
@@ -140,7 +145,16 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["docx.*", "defusedxml.*", "schemathesis.*", "respx.*"]
+module = [
+    "docx.*",
+    "defusedxml.*",
+    "schemathesis.*",
+    "respx.*",
+    "networkx.*",
+    "tree_sitter.*",
+    "tree_sitter_language_pack.*",
+    "tree_sitter_languages.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

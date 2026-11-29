@@ -264,6 +264,7 @@ export class ApiClient {
       auto_select_target?: boolean;
       force_regenerate?: boolean;
       architecture_lens?: string;
+      code_analyzer?: string;
     }
   ): Promise<SynthesisRunRecord> {
     return this.request(`/api/v1/projects/${projectId}/synthesis`, {
@@ -276,6 +277,7 @@ export class ApiClient {
         auto_select_target: options?.auto_select_target ?? false,
         force_regenerate: options?.force_regenerate ?? false,
         architecture_lens: options?.architecture_lens,
+        code_analyzer: options?.code_analyzer,
       }),
     });
   }
@@ -288,6 +290,7 @@ export class ApiClient {
       read_channels?: string[];
       auto_select_target?: boolean;
       force_regenerate?: boolean;
+      code_analyzer?: string;
     }
   ): Promise<SynthesisRunRecord[]> {
     return this.request(`/api/v1/projects/${projectId}/synthesis/all-lenses`, {
@@ -299,6 +302,7 @@ export class ApiClient {
         read_channels: options?.read_channels,
         auto_select_target: options?.auto_select_target ?? false,
         force_regenerate: options?.force_regenerate ?? false,
+        code_analyzer: options?.code_analyzer,
       }),
     });
   }

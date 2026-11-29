@@ -160,9 +160,9 @@ class NvidiaAutoOntologyEvalPlugin(NativeOntologyEvalPlugin):
     """Implements NVIDIA auto-ontology-eval workflows (dual-arm, retrieval, standalone CSV/JSON judge)."""
 
     name = "nvidia_auto_ontology_eval"
-    display_name = "NVIDIA Auto Ontology Eval"
+    display_name = "Auto-Ontology Eval Suite"
     description = (
-        "NVIDIA/auto-ontology-eval compatible toolkit: dual-arm control vs. ontology-grounded "
+        "Comparative ontology evaluation toolkit: dual-arm control vs. ontology-grounded "
         "benchmarking, retrieval evaluation (P@K, R@K, MRR), and standalone CSV/JSON judge re-scorer."
     )
     config_model: Type[BaseModel] = NvidiaAutoOntologyEvalConfig

@@ -1,5 +1,10 @@
 import React from "react";
-import type { ArchitectureLensId, ArchitectureLensProfile, ReadChannel } from "../types/api";
+import type {
+  ArchitectureLensId,
+  ArchitectureLensProfile,
+  CodeAnalyzerMode,
+  ReadChannel,
+} from "../types/api";
 
 export const ARCHITECTURE_LENSES: ArchitectureLensProfile[] = [
   {
@@ -98,6 +103,8 @@ interface ArchitectureLensPanelProps {
   totalRunCount: number;
   selectedChannels: ReadChannel[];
   onToggleChannel: (ch: ReadChannel) => void;
+  codeAnalyzer?: CodeAnalyzerMode;
+  onChangeCodeAnalyzer?: (mode: CodeAnalyzerMode) => void;
   configuredTarget: string;
   configuredFormat: string;
   isSynthesizing: boolean;
@@ -120,6 +127,8 @@ export const ArchitectureLensPanel: React.FC<ArchitectureLensPanelProps> = ({
   totalRunCount,
   selectedChannels,
   onToggleChannel,
+  codeAnalyzer = "static_ast",
+  onChangeCodeAnalyzer,
   configuredTarget,
   configuredFormat,
   isSynthesizing,
@@ -246,6 +255,26 @@ export const ArchitectureLensPanel: React.FC<ArchitectureLensPanelProps> = ({
               ))}
             </div>
           </fieldset>
+
+          {onChangeCodeAnalyzer ? (
+            <label style={{ marginBottom: "0.9rem" }}>
+              Source Code Analyzer
+              <select
+                aria-label="Source Code Analyzer"
+                value={codeAnalyzer}
+                disabled={isSynthesizing}
+                onChange={(e) => onChangeCodeAnalyzer(e.target.value as CodeAnalyzerMode)}
+              >
+                <option value="static_ast">Static AST (Default Multi-Language)</option>
+                <option value="treesitter_networkx">
+                  Tree-sitter + NetworkX (Polyglot Code Graph &amp; Centrality)
+                </option>
+                <option value="hybrid">
+                  Hybrid (Static AST + Tree-sitter / NetworkX)
+                </option>
+              </select>
+            </label>
+          ) : null}
 
           <div className="row-gap">
             {onGenerateSingle ? (

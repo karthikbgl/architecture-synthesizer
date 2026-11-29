@@ -47,10 +47,10 @@ class LangfuseTelemetryPlugin(TelemetryPlugin):
     """Forwards traces, LLM generations, spans, and eval scores to Langfuse Ingestion API."""
 
     name = "langfuse"
-    display_name = "Langfuse Observability"
+    display_name = "Remote LLM Observability Sink"
     description = (
-        "Streams LLM generations, LangGraph/LangChain workflow spans, and ontology eval scores "
-        "to Langfuse Cloud or self-hosted Langfuse via /api/public/ingestion."
+        "Streams LLM generations, workflow spans, and ontology eval scores "
+        "to a configured remote observability endpoint via batch HTTP ingestion."
     )
     config_model: Type[BaseModel] = LangfuseTelemetryConfig
 

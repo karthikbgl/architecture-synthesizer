@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type {
   ArchitectureGraphEdge,
@@ -15,6 +15,7 @@ import {
   project3DTo2D,
 } from "../utils/orbisLayout";
 import { populateOrbisThreeScene } from "../utils/orbisThreeScene";
+import { RecursiveStructureDrawer } from "./RecursiveStructureDrawer";
 import { DEFAULT_DIAGRAM_CONFIG, DIAGRAM_FRAMEWORKS } from "./DiagramConfigPanel";
 
 interface Orbis3DArchitectureViewProps {
@@ -65,15 +66,17 @@ export const Orbis3DArchitectureView: React.FC<Orbis3DArchitectureViewProps> = (
     targetZ: 0,
   });
 
+  const [expandedKinds, setExpandedKinds] = useState<Set<string>>(() => new Set());
   const simplified = useMemo(
     () =>
       simplifyArchitectureGraph(
         nodes,
         edges,
         detailLevel,
-        baseCfg.show_controls_overlay
+        baseCfg.show_controls_overlay,
+        expandedKinds
       ),
-    [nodes, edges, detailLevel, baseCfg.show_controls_overlay]
+    [nodes, edges, detailLevel, baseCfg.show_controls_overlay, expandedKinds]
   );
 
   const sceneData = useMemo(
@@ -102,14 +105,29 @@ export const Orbis3DArchitectureView: React.FC<Orbis3DArchitectureViewProps> = (
     cameraStateRef.current = { yaw, pitch, zoom, autoRotate, targetX, targetY, targetZ };
   }, [yaw, pitch, zoom, autoRotate, focusedItem, pan]);
 
-  const focusAndFlyTo = (nodeId: string | null): void => {
-    setFocusedId(nodeId);
-    setPan({ x: 0, y: 0, z: 0 });
-    if (nodeId) {
-      setAutoRotate(false);
-      setZoom((z) => Math.max(z, 1.85));
-    }
-  };
+  const focusAndFlyTo = useCallback(
+    (nodeId: string | null): void => {
+      if (nodeId && nodeId.startsWith("grp-")) {
+        const kind = nodeId.slice(4);
+        setExpandedKinds((prev) => {
+          const next = new Set(prev);
+          next.add(kind);
+          return next;
+        });
+        const firstOfKind = nodes.find((n) => n.kind === kind);
+        setFocusedId(firstOfKind?.id ?? null);
+        setPan({ x: 0, y: 0, z: 0 });
+        return;
+      }
+      setFocusedId(nodeId);
+      setPan({ x: 0, y: 0, z: 0 });
+      if (nodeId) {
+        setAutoRotate(false);
+        setZoom((z) => Math.max(z, 1.85));
+      }
+    },
+    [nodes]
+  );
 
   const resetCamera = (): void => {
     setYaw(0.68);
@@ -207,7 +225,7 @@ export const Orbis3DArchitectureView: React.FC<Orbis3DArchitectureViewProps> = (
       renderer.domElement.removeEventListener("click", handleClick);
       renderer.dispose();
     };
-  }, [sceneData, focusedId, focusSet, expanded]);
+  }, [sceneData, focusedId, focusSet, expanded, focusAndFlyTo]);
 
   if (nodes.length === 0) {
     return (
@@ -248,7 +266,7 @@ export const Orbis3DArchitectureView: React.FC<Orbis3DArchitectureViewProps> = (
       <div className="row-between" style={{ marginBottom: "0.55rem" }}>
         <div>
           <small className="muted">
-            <strong>Orbis 3D Layered Architecture · {title}</strong> · {sceneData.layers.length}{" "}
+            <strong>3D Layered Architecture · {title}</strong> · {sceneData.layers.length}{" "}
             layers · {sceneData.nodes.length} nodes · {sceneData.edges.length} flows
           </small>
         </div>
@@ -259,6 +277,7 @@ export const Orbis3DArchitectureView: React.FC<Orbis3DArchitectureViewProps> = (
             value={detailLevel}
             onChange={(e) => {
               setFocusedId(null);
+              setExpandedKinds(new Set());
               setDetailLevel(e.target.value as DiagramDetailLevel);
             }}
           >
@@ -266,6 +285,22 @@ export const Orbis3DArchitectureView: React.FC<Orbis3DArchitectureViewProps> = (
             <option value="balanced">Detail: Balanced</option>
             <option value="detailed">Detail: Detailed</option>
           </select>
+          {Array.from(expandedKinds).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className="outline secondary btn-compact"
+              onClick={() =>
+                setExpandedKinds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(kind);
+                  return next;
+                })
+              }
+            >
+              Collapse {kind}s ×
+            </button>
+          ))}
           <select
             aria-label="Orbis 3D framework"
             className="diagram-toolbar-select"
@@ -586,6 +621,12 @@ export const Orbis3DArchitectureView: React.FC<Orbis3DArchitectureViewProps> = (
               </div>
             </div>
           ) : null}
+          <RecursiveStructureDrawer
+            nodes={nodes}
+            edges={edges}
+            selectedNodeId={focusedItem.node.id}
+            onSelectNode={focusAndFlyTo}
+          />
         </div>
       ) : (
         <small className="muted" style={{ display: "block", marginTop: "0.45rem" }}>

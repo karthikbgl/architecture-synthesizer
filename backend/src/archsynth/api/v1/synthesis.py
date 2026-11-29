@@ -36,6 +36,7 @@ def synthesize_project(
         auto_select_target=payload.auto_select_target,
         force_regenerate=payload.force_regenerate,
         architecture_lens=payload.architecture_lens,
+        code_analyzer=payload.code_analyzer,
     )
 
 
@@ -59,6 +60,7 @@ def synthesize_all_lenses(
         read_channels=payload.read_channels,
         auto_select_target=payload.auto_select_target,
         force_regenerate=payload.force_regenerate,
+        code_analyzer=payload.code_analyzer,
     )
 
 

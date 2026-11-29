@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { ApiKeyHelp } from "../components/ApiKeyHelp";
 import { ArchitectureDiagram } from "../components/ArchitectureDiagram";
+import { ArchitectureHierarchyExplorer } from "../components/ArchitectureHierarchyExplorer";
 import { ArchitectureLensPanel } from "../components/ArchitectureLensPanel";
 import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "../components/DiagramConfigPanel";
 import { GenerationProgress } from "../components/GenerationProgress";
@@ -17,7 +18,9 @@ import { Mindwalk3DView } from "../components/Mindwalk3DView";
 import { Orbis3DArchitectureView } from "../components/Orbis3DArchitectureView";
 import { OutputPreview } from "../components/OutputPreview";
 import { PluginConfigForm } from "../components/PluginConfigForm";
+import { RecursiveStructureDrawer } from "../components/RecursiveStructureDrawer";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { TreeSitterNetworkXView } from "../components/TreeSitterNetworkXView";
 import { UserPreferencesPanel } from "../components/UserPreferencesPanel";
 import type { PluginDescriptor, SynthesisRunRecord, WorkflowNodeSpec } from "../types/api";
 import { simplifyArchitectureGraph } from "../utils/diagramSimplify";
@@ -312,10 +315,10 @@ describe("PluginConfigForm & OutputPreview", () => {
     expect(screen.getByText(/What Demo Platform Does/i)).toBeInTheDocument();
     expect(screen.getByText(/Handles customer orders and payments/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Copy Summary" }));
-    await user.click(screen.getByRole("button", { name: "3D Layered (Orbis)" }));
-    expect(screen.getByText(/Orbis 3D Layered Architecture/i)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "3D City (Mindwalk)" }));
-    expect(screen.getByText(/Mindwalk 3D Codebase Map/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "3D Layered View" }));
+    expect(screen.getByText(/3D Layered Architecture/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "3D Code City" }));
+    expect(screen.getByText(/^3D Code City ·/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Architecture Blueprint" }));
     expect(screen.getByText(/# Architecture Blueprint: Demo/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Copy Blueprint" }));
@@ -548,7 +551,7 @@ describe("PluginConfigForm & OutputPreview", () => {
 
     // Render interactive Orbis 3D component (isometric fallback in jsdom)
     render(<Orbis3DArchitectureView title="Core Payments" nodes={nodes} edges={edges} />);
-    expect(screen.getByText(/Orbis 3D Layered Architecture/i)).toBeInTheDocument();
+    expect(screen.getByText(/3D Layered Architecture/i)).toBeInTheDocument();
     expect(screen.getByText(/Cycles: 1/)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Orbis 3D detail level"), "detailed");
@@ -670,7 +673,7 @@ describe("PluginConfigForm & OutputPreview", () => {
         processedArtifacts={artifacts}
       />
     );
-    expect(screen.getByText(/Mindwalk 3D Codebase Map/i)).toBeInTheDocument();
+    expect(screen.getByText(/^3D Code City ·/)).toBeInTheDocument();
 
     // Switch City -> Radial Tree -> City & detail level
     await user.selectOptions(screen.getByLabelText("Mindwalk detail level"), "detailed");
@@ -726,6 +729,7 @@ describe("PluginConfigForm & OutputPreview", () => {
     const onToggleChannel = vi.fn();
     const onGenerateAll = vi.fn(async () => {});
 
+    const onChangeCodeAnalyzer = vi.fn();
     const { rerender } = render(
       <ArchitectureLensPanel
         selectedLens="solution_architect"
@@ -736,6 +740,8 @@ describe("PluginConfigForm & OutputPreview", () => {
         totalRunCount={6}
         selectedChannels={["code", "document", "diagram", "conversation"]}
         onToggleChannel={onToggleChannel}
+        codeAnalyzer="static_ast"
+        onChangeCodeAnalyzer={onChangeCodeAnalyzer}
         configuredTarget="calm"
         configuredFormat="json"
         isSynthesizing={false}
@@ -746,6 +752,8 @@ describe("PluginConfigForm & OutputPreview", () => {
     expect(screen.getByText(/Step 4 · Architecture Lens/i)).toBeInTheDocument();
     expect(screen.getByText(/2 \/ 6 Personas Ready/i)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Solution Architect/i })).toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Source Code Analyzer"), "treesitter_networkx");
+    expect(onChangeCodeAnalyzer).toHaveBeenCalledWith("treesitter_networkx");
     expect(screen.getByRole("radio", { name: /Enterprise Architect/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Security Architect/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Data Architect/i })).toBeInTheDocument();
@@ -964,7 +972,7 @@ describe("PluginConfigForm & OutputPreview", () => {
     await waitFor(() => expect(screen.getByText(/No traces captured yet/i)).toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Refresh Telemetry" }));
-    await waitFor(() => expect(screen.getByText(/Open Langfuse UI/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Open Telemetry UI/i)).toBeInTheDocument());
     expect(screen.getByText(/groundedness: 0.96/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "chat" }));
     expect(screen.getByText(/Trace Detail: chat/i)).toBeInTheDocument();
@@ -1008,5 +1016,331 @@ describe("PluginConfigForm & OutputPreview", () => {
     await waitFor(() => expect(screen.getByText("Save failed")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Save Preferences" }));
     await waitFor(() => expect(screen.getByText("Failed to save preferences")).toBeInTheDocument());
+  });
+
+  it("renders TreeSitterNetworkXView with precomputed codeGraph and ontology fallback", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <TreeSitterNetworkXView
+        title="Shop"
+        nodes={[]}
+        edges={[]}
+        codeGraph={{
+          parser_backend: "tree_sitter",
+          graph_backend: "networkx",
+          community_count: 2,
+          cycles: [["src/api.py", "src/svc.py"]],
+          top_central_nodes: [
+            { node: "src/api.py", centrality: 0.9, community: 0 },
+            { node: "src/svc.py", centrality: 0.7, community: 1 },
+          ],
+          graph: {
+            directed: true,
+            nodes: [
+              { id: "src/api.py", language: "python", classes: ["Router"], functions: ["handle"] },
+              { id: "src/svc.py", language: "python", classes: ["OrderSvc"], functions: ["create"] },
+              { id: "web/App.tsx", language: "tsx", classes: ["AppProps"], functions: ["App"] },
+            ],
+            links: [
+              { source: "src/api.py", target: "src/svc.py", relation: "imports" },
+              { source: "src/svc.py", target: "src/api.py", relation: "imports" },
+            ],
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText(/Tree-sitter \+ NetworkX Code Graph/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 Cycles/i)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filter Code Graph Language"), "python");
+    await user.type(screen.getByLabelText("Search Code Graph Modules"), "api");
+    expect(screen.getByText(/Module Inspector: src\/api\.py/i)).toBeInTheDocument();
+
+    // Also test ontology projection fallback (no precomputed codeGraph)
+    rerender(
+      <TreeSitterNetworkXView
+        title="Fallback"
+        nodes={[
+          {
+            id: "c1",
+            name: "api/orders.py",
+            kind: "component",
+            description: "",
+            technology: "Python",
+            provenance: [],
+            certified: true,
+            confidence: 0.9,
+          },
+          {
+            id: "c2",
+            name: "db/ledger.py",
+            kind: "data_asset",
+            description: "",
+            technology: "PostgreSQL",
+            provenance: [],
+            certified: true,
+            confidence: 0.9,
+          },
+        ]}
+        edges={[
+          {
+            id: "r1",
+            source_id: "c1",
+            target_id: "c2",
+            predicate: "depends_on",
+            protocol: "SQL",
+          },
+        ]}
+      />
+    );
+    await user.clear(screen.getByLabelText("Search Code Graph Modules"));
+    await user.selectOptions(screen.getByLabelText("Filter Code Graph Language"), "all");
+    expect(screen.getByText(/ontology_projection/i)).toBeInTheDocument();
+  });
+
+  it("recursively navigates System -> Module -> API Endpoint with OpenAPI 3.1 spec & symbols", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const nodes = [
+      { id: "sys-1", name: "Orders System", kind: "system", technology: "FastAPI" },
+      {
+        id: "comp-1",
+        name: "orders_api.py",
+        kind: "component",
+        parent_id: "sys-1",
+        technology: "Python",
+        metadata: {
+          symbols: {
+            classes: [
+              {
+                name: "OrderService",
+                description: "Core order service",
+                methods: [{ name: "create", signature: "def create(self, id: str) -> dict" }],
+              },
+            ],
+            functions: [{ name: "health", signature: "def health() -> bool", description: "Probe" }],
+          },
+        },
+      },
+      {
+        id: "iface-1",
+        name: "POST /api/v1/orders/{order_id}",
+        kind: "interface",
+        parent_id: "comp-1",
+        technology: "HTTP/REST",
+        description: "Create a new order",
+        metadata: {
+          openapi_operation: {
+            method: "POST",
+            path: "/api/v1/orders/{order_id}",
+            operation_id: "create_order",
+            signature: "async def create_order(order_id: str, payload: OrderReq) -> OrderRes",
+            description: "Create a new order",
+            parameters: [
+              { name: "order_id", type: "str", in: "path", required: true },
+              { name: "payload", type: "OrderReq", in: "body", required: true },
+            ],
+            response_model: "OrderRes",
+            status_code: "201",
+            tags: ["orders"],
+          },
+        },
+      },
+    ];
+    const edges = [
+      { id: "e1", source_id: "comp-1", target_id: "iface-1", predicate: "exposes" },
+      { id: "e2", source_id: "comp-1", target_id: "sys-1", predicate: "part_of" },
+    ];
+
+    const { rerender } = render(
+      <RecursiveStructureDrawer
+        nodes={nodes}
+        edges={edges}
+        selectedNodeId="comp-1"
+        onSelectNode={onSelect}
+      />
+    );
+
+    expect(screen.getByText(/Exposed API Endpoints \(1\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/class OrderService/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /POST \/api\/v1\/orders\/\{order_id\}/i }));
+    expect(onSelect).toHaveBeenCalledWith("iface-1");
+
+    rerender(
+      <RecursiveStructureDrawer
+        nodes={nodes}
+        edges={edges}
+        selectedNodeId="iface-1"
+        onSelectNode={onSelect}
+      />
+    );
+    expect(screen.getByText(/async def create_order/i)).toBeInTheDocument();
+    expect(screen.getByText("OrderRes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "OpenAPI 3.1 Spec" }));
+    expect(screen.getByText(/"openapi": "3.1.0"/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Orders System" }));
+    expect(onSelect).toHaveBeenCalledWith("sys-1");
+
+    // Drill down from System -> Nested Structures + fallback interface without openapi_operation metadata
+    rerender(
+      <RecursiveStructureDrawer
+        nodes={[
+          ...nodes,
+          { id: "iface-raw", name: "GET /health", kind: "interface", parent_id: "sys-1" },
+        ]}
+        edges={edges}
+        selectedNodeId="sys-1"
+        onSelectNode={onSelect}
+      />
+    );
+    await user.click(screen.getByRole("button", { name: /orders_api\.py \(component\)/i }));
+    expect(onSelect).toHaveBeenCalledWith("comp-1");
+
+    rerender(
+      <RecursiveStructureDrawer
+        nodes={[
+          ...nodes,
+          { id: "iface-raw", name: "GET /health", kind: "interface", parent_id: "sys-1" },
+        ]}
+        edges={edges}
+        selectedNodeId="iface-raw"
+        onSelectNode={onSelect}
+      />
+    );
+    expect(screen.getByText("HTTP 200")).toBeInTheDocument();
+
+    rerender(
+      <RecursiveStructureDrawer
+        nodes={nodes}
+        edges={edges}
+        selectedNodeId={null}
+        onSelectNode={onSelect}
+      />
+    );
+    expect(screen.queryByLabelText("Recursive Structure and OpenAPI Explorer")).toBeNull();
+  });
+
+  it("expands +N grouped interface cards in ArchitectureDiagram to inspect endpoints and show inline", async () => {
+    const user = userEvent.setup();
+    const nodes = [
+      { id: "sys-1", name: "Core System", kind: "system", technology: "FastAPI" },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `if-${i + 1}`,
+        name: `GET /api/v1/items/${i + 1}`,
+        kind: "interface",
+        parent_id: "sys-1",
+        technology: "HTTP/REST",
+        description: `Fetch item ${i + 1}`,
+      })),
+      ...Array.from({ length: 6 }, (_, i) => ({
+        id: `c-${i + 1}`,
+        name: `svc_${i + 1}.py`,
+        kind: "component",
+        parent_id: "sys-1",
+        technology: "Python",
+      })),
+    ];
+
+    render(
+      <ArchitectureDiagram
+        title="Items API"
+        nodes={nodes}
+        edges={[{ id: "e1", source_id: "sys-1", target_id: "if-1", predicate: "exposes" }]}
+      />
+    );
+
+    const groupedCard = screen.getByText("+2 Interfaces");
+    await user.click(groupedCard);
+    expect(screen.queryByText("+2 Interfaces")).toBeNull();
+    expect(screen.getByLabelText("Recursive Structure and OpenAPI Explorer")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Collapse interfaces/i }));
+    expect(screen.getByText("+2 Interfaces")).toBeInTheDocument();
+
+    // Also verify Orbis 3D and Mindwalk 3D expand grouped +2 Interfaces on click/focus and collapse back
+    const { unmount: unmountOrbis } = render(
+      <Orbis3DArchitectureView
+        title="Items API"
+        nodes={nodes}
+        edges={[{ id: "e1", source_id: "sys-1", target_id: "if-1", predicate: "exposes" }]}
+      />
+    );
+    await user.selectOptions(screen.getByLabelText("Orbis focus node"), "grp-interface");
+    expect(screen.getByRole("button", { name: /Collapse interfaces/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Collapse interfaces/i }));
+    expect(screen.queryByRole("button", { name: /Collapse interfaces/i })).toBeNull();
+    unmountOrbis();
+
+    const { unmount: unmountMindwalk } = render(
+      <Mindwalk3DView
+        title="Items API"
+        nodes={nodes}
+        edges={[{ id: "e1", source_id: "sys-1", target_id: "if-1", predicate: "exposes" }]}
+      />
+    );
+    await user.selectOptions(screen.getByLabelText("Mindwalk focus building"), "grp-interface");
+    expect(screen.getByRole("button", { name: /Collapse interfaces/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Collapse interfaces/i }));
+    expect(screen.queryByRole("button", { name: /Collapse interfaces/i })).toBeNull();
+    unmountMindwalk();
+  });
+
+  it("navigates Microsoft Teams-style ArchitectureHierarchyExplorer tree, focus stage, and search", async () => {
+    const user = userEvent.setup();
+    const nodes = [
+      { id: "sys-1", name: "Book Club", kind: "system", technology: "FastAPI", description: "Main app" },
+      { id: "comp-1", name: "books_api.py", kind: "component", parent_id: "sys-1", technology: "Python" },
+      { id: "db-1", name: "PostgreSQL", kind: "data_asset", parent_id: "sys-1", technology: "SQL" },
+      {
+        id: "if-1",
+        name: "GET /api/v1/books",
+        kind: "interface",
+        parent_id: "comp-1",
+        technology: "HTTP/REST",
+        description: "List all books",
+      },
+    ];
+    const edges = [
+      { id: "e1", source_id: "comp-1", target_id: "if-1", predicate: "exposes" },
+      { id: "e2", source_id: "comp-1", target_id: "db-1", predicate: "uses" },
+    ];
+
+    const { rerender } = render(
+      <ArchitectureHierarchyExplorer title="Book Club" nodes={nodes} edges={edges} />
+    );
+
+    expect(screen.getByLabelText("Architecture Hierarchy Explorer")).toBeInTheDocument();
+    // Default stage layout is Structure-Aligned Workspace Columns
+    expect(screen.getByLabelText("Structure-aligned workspace columns")).toBeInTheDocument();
+    // Click an item inside an aligned column to inspect it, and drill into a column via Focus ->
+    await user.click(screen.getByRole("button", { name: /GET \/api\/v1\/books/i }));
+    await user.click(screen.getByRole("button", { name: "Focus Cards" }));
+    // Filter children by kind
+    await user.click(screen.getByRole("button", { name: /Data Stores \(1\)/i }));
+    await user.click(screen.getByRole("button", { name: /All \(2\)/i }));
+    // Test Group By Layer, Expand All / Collapse, and inline card expansion
+    await user.click(screen.getByRole("button", { name: "By Layer" }));
+    await user.click(screen.getByRole("button", { name: "Expand All" }));
+    await user.click(screen.getByRole("button", { name: "Collapse" }));
+    await user.click(screen.getByRole("button", { name: "Repo / Tree" }));
+    await user.click(screen.getByRole("button", { name: "Expand inline books_api.py" }));
+    await user.click(screen.getByRole("button", { name: "Collapse inline books_api.py" }));
+    await user.click(screen.getByRole("button", { name: "Aligned Columns" }));
+
+    // Expand branch chevron in left tree, then drill into books_api.py via column Focus -> button
+    await user.click(screen.getByRole("button", { name: "Expand books_api.py" }));
+    await user.click(screen.getByRole("button", { name: "Drill into books_api.py" }));
+    expect(screen.getByRole("button", { name: /↑ Level Up/i })).toBeInTheDocument();
+    // Jump via lateral connection to PostgreSQL
+    await user.click(screen.getByRole("button", { name: /uses → PostgreSQL/i }));
+    // Search in left tree
+    await user.type(screen.getByLabelText("Search architecture hierarchy"), "GET /api/v1/books");
+    await user.click(screen.getAllByRole("button", { name: /GET \/api\/v1\/books/i })[0]);
+    expect(screen.getAllByText("List all books").length).toBeGreaterThan(0);
+    // Step up to parent
+    await user.click(screen.getByRole("button", { name: /↑ Level Up/i }));
+
+    // Empty state
+    rerender(<ArchitectureHierarchyExplorer title="Empty" nodes={[]} edges={[]} />);
+    expect(screen.getByText(/No architecture structures parsed yet/i)).toBeInTheDocument();
   });
 });

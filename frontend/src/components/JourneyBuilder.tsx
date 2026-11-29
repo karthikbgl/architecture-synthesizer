@@ -21,7 +21,7 @@ export const STAGE_PALETTE: StagePaletteItem[] = [
   {
     stage: "ground_ontology",
     label: "Ground Ontology",
-    description: "Reconcile entities with certified enterprise glossary & NVIDIA Auto Ontology",
+    description: "Reconcile entities with certified enterprise glossary & semantic ontology",
   },
   {
     stage: "llm_review",

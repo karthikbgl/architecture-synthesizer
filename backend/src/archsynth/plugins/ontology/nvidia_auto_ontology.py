@@ -57,10 +57,10 @@ class NvidiaAutoOntologyPlugin(NativeGraphOntologyPlugin):
     """Integrates NVIDIA Auto Ontology (API/MCP workflow + optional SDK) with ArchSynth."""
 
     name = "nvidia_auto_ontology"
-    display_name = "NVIDIA Auto Ontology"
+    display_name = "External Auto-Ontology Engine"
     description = (
-        "Connects to NVIDIA/auto-ontology (check_readiness, ingest/compile, search_terms, "
-        "check_answerable, ask_question) to ground architecture ontologies against certified definitions."
+        "Connects to an external Auto-Ontology service (readiness, ingest/compile, term search, "
+        "answerability check, Q&A) to ground architecture ontologies against certified definitions."
     )
     config_model: Type[BaseModel] = NvidiaAutoOntologyConfig
 

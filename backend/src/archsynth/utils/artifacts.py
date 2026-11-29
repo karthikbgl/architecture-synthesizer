@@ -556,8 +556,10 @@ def build_architecture_artifacts(
                 "kind": e.kind.value,
                 "technology": e.technology,
                 "description": e.description,
+                "parent_id": e.parent_id,
                 "certified": e.certified,
                 "provenance": e.provenance[:3],
+                "metadata": e.attributes,
             }
             for e in ontology.entities
         ],

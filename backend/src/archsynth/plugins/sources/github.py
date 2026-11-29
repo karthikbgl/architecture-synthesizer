@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import httpx
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from archsynth.domain.models import IngestedArtifact
 from archsynth.plugins.base import SourcePlugin
@@ -99,15 +99,10 @@ def _is_architecture_relevant(file_path: str) -> bool:
 class GitHubSourceConfig(BaseModel):
     """Configuration for ingesting a GitHub repository via REST API."""
 
-    owner: str = Field(
-        ...,
-        min_length=1,
-        description="GitHub organization or username (e.g. 'HKUDS')",
-    )
     repo: str = Field(
         ...,
         min_length=1,
-        description="Repository name (e.g. 'CLI-Anything') or full GitHub URL",
+        description="GitHub repository URL (e.g. 'https://github.com/org/repo') or 'owner/repo'",
     )
     branch: str = Field(
         default="main",
@@ -121,30 +116,53 @@ class GitHubSourceConfig(BaseModel):
         le=50000,
         description="Maximum files to read (0 = read entire repository).",
     )
+    _owner: str = PrivateAttr(default="")
+
+    @property
+    def owner(self) -> str:
+        """Resolved GitHub organization or username extracted from ``repo``."""
+        return self._owner
+
+    @model_validator(mode="before")
+    @classmethod
+    def merge_legacy_owner(cls, data: Any) -> Any:
+        """Accept legacy payloads that pass separate ``owner`` and ``repo`` fields."""
+        if not isinstance(data, dict):
+            return data
+        merged = dict(data)
+        legacy_owner = str(merged.pop("owner", "") or "").strip()
+        raw_repo = str(merged.get("repo", "") or "").strip()
+        if legacy_owner:
+            owner_ns, owner_repo, _ = parse_git_repo_url(legacy_owner)
+            use_legacy_directly = not raw_repo or (
+                bool(owner_ns) and "/" in legacy_owner and raw_repo.startswith(("http://", "https://"))
+            )
+            if use_legacy_directly:
+                merged["repo"] = legacy_owner
+            elif "/" not in raw_repo and not raw_repo.startswith(("http://", "https://")):
+                resolved_owner = (
+                    owner_repo if legacy_owner.startswith(("http://", "https://")) else legacy_owner
+                )
+                merged["repo"] = f"{resolved_owner}/{raw_repo}"
+        return merged
 
     @model_validator(mode="after")
     def normalize_repo_fields(self) -> GitHubSourceConfig:
-        """Accept either bare owner/repo names or full GitHub URLs and restore blank defaults."""
+        """Parse full GitHub URLs or ``owner/repo`` into resolved owner, repo, and branch."""
         if not self.api_base_url.strip():
             self.api_base_url = "https://api.github.com"
         if not self.branch.strip():
             self.branch = "main"
 
-        owner_ns, owner_repo, owner_branch = parse_git_repo_url(self.owner)
-        if owner_ns and "/" in self.owner:
-            self.owner = owner_ns.split("/")[-1]
-            if not self.repo or self.repo.startswith(("http://", "https://")):
-                self.repo = owner_repo
-        elif self.owner.startswith(("http://", "https://")):
-            self.owner = owner_repo
-
         repo_ns, repo_name, repo_branch = parse_git_repo_url(self.repo)
-        if repo_ns:
-            self.owner = repo_ns.split("/")[-1]
+        if not repo_ns or not repo_name:
+            raise ValueError(
+                "Repository must be a GitHub URL (e.g. 'https://github.com/org/repo') or 'owner/repo'."
+            )
+        self._owner = repo_ns.split("/")[-1]
         self.repo = repo_name
-        detected_branch = repo_branch or owner_branch
-        if detected_branch and self.branch == "main":
-            self.branch = detected_branch
+        if repo_branch and self.branch == "main":
+            self.branch = repo_branch
         return self
 
 

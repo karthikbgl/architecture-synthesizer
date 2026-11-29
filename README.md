@@ -48,13 +48,13 @@ Each plugin exposes a Pydantic v2 JSON Schema (`GET /api/v1/plugins`) consumed d
 | `sources` | `conversational` | Conversational UI | Ingests interactive architecture Q&A and chat transcripts. | `include_assistant_messages`, `inline_notes` |
 | `sources` | `diagram` | Architecture Diagram | Ingests SVG, PNG/JPG/WebP diagrams (with multimodal vision bridge), and Mermaid/PlantUML. | `file_path`, `inline_diagram`, `title`, `caption`, `max_bytes` |
 | `sources` | `document` | Word / Markdown Document | Ingests Word (.docx), Markdown (.md), and plain-text architecture docs. | `file_path`, `inline_content`, `title` |
-| `sources` | `github` | GitHub Repository | Reads source files, manifests, and READMEs from GitHub via REST API. | `owner`, `repo`, `branch`, `api_base_url`, `access_token` |
+| `sources` | `github` | GitHub Repository | Reads source files, manifests, and READMEs from GitHub via REST API. | `repo`, `branch`, `api_base_url`, `access_token`, `max_files` |
 | `sources` | `gitlab` | GitLab Repository | Reads source files and architecture specs from GitLab via REST API v4. | `project_path`, `branch`, `api_base_url`, `access_token`, `max_files` |
 | `sources` | `local_folder` | Local Source Folder | Reads source code, IaC, and manifests from a local filesystem directory. | `path`, `max_files`, `max_file_bytes`, `include_extensions` |
-| `ontology` | `native_graph` | Native Semantic Ontology Engine | Zero-dependency 5-stage architecture ontology engine (Discover, Ground, Validate, Query, Learn). | `enable_llm_enrichment`, `auto_link_terms`, `use_boundary_map_reduce`, `disabled_skills` |
-| `ontology` | `nvidia_auto_ontology` | NVIDIA Auto Ontology | Connects to NVIDIA/auto-ontology (check_readiness, ingest/compile, search_terms, check_answerable, ask_question) to ground architecture ontologies against certified definitions. | `base_url`, `api_token`, `enable_llm_enrichment`, `auto_link_terms`, `sync_catalog_on_discover` |
+| `ontology` | `native_graph` | Native Semantic Ontology Engine | Zero-dependency 5-stage architecture ontology engine (Discover, Ground, Validate, Query, Learn). | `enable_llm_enrichment`, `auto_link_terms`, `use_boundary_map_reduce`, `disabled_skills`, `code_analyzer` |
+| `ontology` | `nvidia_auto_ontology` | External Auto-Ontology Engine | Connects to an external Auto-Ontology service (readiness, ingest/compile, term search, answerability check, Q&A) to ground architecture ontologies against certified definitions. | `base_url`, `api_token`, `enable_llm_enrichment`, `auto_link_terms`, `sync_catalog_on_discover` |
 | `eval` | `native_eval` | Native Ontology Evaluator | Evaluates ontology grounding via dual-arm benchmarks, retrieval metrics, and standalone judge. | `pass_threshold`, `use_llm_judge` |
-| `eval` | `nvidia_auto_ontology_eval` | NVIDIA Auto Ontology Eval | NVIDIA/auto-ontology-eval compatible toolkit: dual-arm control vs. ontology-grounded benchmarking, retrieval evaluation (P@K, R@K, MRR), and standalone CSV/JSON judge re-scorer. | `pass_threshold`, `use_llm_judge`, `eval_workers`, `benchmark_suite` |
+| `eval` | `nvidia_auto_ontology_eval` | Auto-Ontology Eval Suite | Comparative ontology evaluation toolkit: dual-arm control vs. ontology-grounded benchmarking, retrieval evaluation (P@K, R@K, MRR), and standalone CSV/JSON judge re-scorer. | `pass_threshold`, `use_llm_judge`, `eval_workers`, `benchmark_suite` |
 | `llm` | `anthropic` | Anthropic Claude | Connects to Anthropic Claude Messages API (supports multimodal diagram vision). | `model`, `api_key`, `base_url`, `max_tokens` |
 | `llm` | `gemini` | Google Gemini | Connects to Google Gemini models with multimodal diagram support. | `model`, `api_key`, `base_url` |
 | `llm` | `mock` | Mock Provider (Offline) | Deterministic offline provider for unit tests and local development without API keys. | `temperature` |
@@ -68,7 +68,7 @@ Each plugin exposes a Pydantic v2 JSON Schema (`GET /api/v1/plugins`) consumed d
 | `serializers` | `yaml` | YAML | Clean, human-readable YAML serialization. | _none_ |
 | `workflows` | `langchain` | LangChain Runnable Chain | Executes sequential LCEL-style prompt and synthesis chains with variable interpolation and per-step Langfuse tracing (auto-detects installed langchain-core SDK). | `verbose_spans` |
 | `workflows` | `langgraph` | LangGraph StateGraph | Executes stateful directed-graph templates with conditional validation routing and per-node Langfuse span telemetry (auto-detects installed langgraph SDK). | `max_steps` |
-| `telemetry` | `langfuse` | Langfuse Observability | Streams LLM generations, LangGraph/LangChain workflow spans, and ontology eval scores to Langfuse Cloud or self-hosted Langfuse via /api/public/ingestion. | `host`, `public_key`, `secret_key`, `enabled` |
+| `telemetry` | `langfuse` | Remote LLM Observability Sink | Streams LLM generations, workflow spans, and ontology eval scores to a configured remote observability endpoint via batch HTTP ingestion. | `host`, `public_key`, `secret_key`, `enabled` |
 | `telemetry` | `local` | Local Observability Store | Records traces, spans, token estimates, and eval scores locally without outbound calls. | `enabled` |
 | `storage` | `confluence` | Confluence Wiki | Publishes project architecture artifacts as structured Confluence pages. | `base_url`, `space_key`, `parent_page_id`, `email`, `api_token` |
 | `storage` | `local_storage` | Local Architecture Store (Default) | Stores project blueprints, diagrams, and specs locally under a dedicated project hierarchy decoupled from source repositories. | `root_dir` |
@@ -78,31 +78,31 @@ Each plugin exposes a Pydantic v2 JSON Schema (`GET /api/v1/plugins`) consumed d
 | `skills` | `business-domain-ddd` | Business Domain & DDD Detector | domain skill (map phase) | `enabled` |
 | `skills` | `system-design-patterns` | System Design Pattern Detector | pattern skill (reduce phase) | `enabled` |
 | `skills` | `tech-stack-runtime` | Tech Stack & Runtime Detector | tech skill (map phase) | `enabled` |
-| `guardrails` | `llama_guard` | Meta Llama Guard | Connects ArchSynth's 4-gate pipeline to Meta Llama Guard (via Ollama, vLLM, or OpenAI-compatible inference API) to classify prompt and response safety across MLCommons S1-S14 categories. | `endpoint_url`, `api_key`, `model`, `blocked_categories`, `fallback_to_native` |
+| `guardrails` | `llama_guard` | Safety Classifier Guardrails (OpenAI-Compatible) | Connects ArchSynth's 4-gate pipeline to a safety classifier model (via local or OpenAI-compatible inference API) to classify prompt and response safety across standard risk categories. | `endpoint_url`, `api_key`, `model`, `blocked_categories`, `fallback_to_native` |
 | `guardrails` | `native_guardrails` | Native 4-Gate Guardrails (Built-in) | Zero-dependency 4-gate pipeline: ingestion PII/payload scrubbing & RBAC tagging, input injection/topic blocking, context sanitization & delimiter isolation, and output grounding. | `strict_mode` |
-| `guardrails` | `nemo_guardrails` | NVIDIA NeMo Guardrails | Connects ArchSynth's 4-gate pipeline to NVIDIA NeMo Guardrails (Colang input, retrieval, and output rails via HTTP server or SDK) with graceful fallback to native checks. | `base_url`, `api_token`, `config_id`, `colang_version`, `rails` |
+| `guardrails` | `nemo_guardrails` | Programmable Guardrails Server (REST / Colang) | Connects ArchSynth's 4-gate pipeline to an external programmable guardrails server (input, retrieval, and output rails via HTTP or SDK) with graceful fallback to native checks. | `base_url`, `api_token`, `config_id`, `colang_version`, `rails` |
 | `identity` | `ldap` | LDAP / Active Directory | Authenticates users via LDAPS/Active Directory bind and maps `memberOf` directory groups to ArchSynth RBAC roles (Super User / Architect / Viewer). | `server_url`, `base_dn`, `user_dn_template`, `use_ssl`, `email_domain_fallback` |
 | `identity` | `local` | Local Account (Built-in) | Authenticates users stored in ArchSynth's local encrypted database. | _none_ |
 | `identity` | `oidc` | OIDC / Entra ID / Okta | Validates identity provider tokens against an OIDC UserInfo endpoint and maps directory `groups` claims to ArchSynth RBAC roles (Super User / Architect / Viewer). | `issuer_url`, `userinfo_endpoint`, `client_id`, `groups_claim`, `superuser_groups` |
 
 ---
 
-## 3. Semantic Architecture Ontology & NVIDIA Modules
+## 3. Semantic Architecture Ontology & Evaluation Modules
 
-Instead of brittle source-to-target translation ($M \times N$), all 7 input connectors normalize into a canonical **Semantic Architecture Ontology** (`backend/src/archsynth/domain/ontology.py`) implementing the 5-stage lifecycle popularized by **NVIDIA Auto Ontology**:
+Instead of brittle source-to-target translation ($M \times N$), all 7 input connectors normalize into a canonical **Semantic Architecture Ontology** (`backend/src/archsynth/domain/ontology.py`) implementing a 5-stage lifecycle:
 
 1. **Discover**: Deterministic static analyzers (Python AST, FastAPI routes, SQLAlchemy/Redis/Kafka imports, `package.json`, `pyproject.toml`, `docker-compose.yml`, SQL `CREATE TABLE`, Word `.docx`, Confluence HTML, `defusedxml` SVG, Mermaid/PlantUML) plus optional multimodal LLM enrichment.
 2. **Ground**: Links entities (`Actor`, `SoftwareSystem`, `Container`, `Component`, `DataAsset`, `Interface`, `Control`, `Metric`) to certified enterprise `BusinessTerm` definitions and lineage.
 3. **Validate**: Checks referential integrity, dangling parents/relations, orphan nodes, and certification coverage ratio.
-4. **Expose**: Projects the ontology into schema-validated **C4**, **Structurizr**, **FINOS CALM 1.0**, or **Ontology JSON-LD** serialized as **JSON** or **YAML** per project.
+4. **Expose**: Projects the ontology into schema-validated **C4**, **Structurizr**, **CALM 1.0**, or **Ontology JSON-LD** serialized as **JSON** or **YAML** per project.
 5. **Learn**: Persists architect certifications (`POST .../entities/{id}/certify`) and curated glossary terms back into versioned ontology snapshots.
 
-### NVIDIA `auto-ontology` Integration (`nvidia_auto_ontology`)
-- **Dual Integration Mode**: Connects via SSRF-safe `SafeHttpClient` to a running `NVIDIA/auto-ontology` service (`AUTO_ONTOLOGY_BASE_URL`, `AUTO_ONTOLOGY_API_TOKEN`) supporting `check_readiness`, `ingestion/compile`, `terms/search`, `questions/check-answerable`, and `questions/ask`, and automatically detects if the `auto_ontology` Python SDK is installed.
-- **pgvector Overlay**: Run `docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up` to launch PostgreSQL with `pgvector/pgvector:pg16` and default projects to `nvidia_auto_ontology` + `nvidia_auto_ontology_eval`.
+### External Auto-Ontology Integration (`nvidia_auto_ontology`)
+- **Dual Integration Mode**: Connects via SSRF-safe `SafeHttpClient` to an external auto-ontology service (`AUTO_ONTOLOGY_BASE_URL`, `AUTO_ONTOLOGY_API_TOKEN`) supporting `check_readiness`, `ingestion/compile`, `terms/search`, `questions/check-answerable`, and `questions/ask`, and automatically detects if the optional `auto_ontology` Python SDK is installed.
+- **pgvector Overlay**: Run `docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up` to launch PostgreSQL with `pgvector/pgvector:pg16` for vector-backed ontology search.
 
-### NVIDIA `auto-ontology-eval` Integration (`nvidia_auto_ontology_eval`)
-Aligned directly with `NVIDIA/auto-ontology-eval` (`ontology_sql_eval`) across all four evaluation workflows:
+### Ontology Evaluation Suite (`nvidia_auto_ontology_eval`)
+Supports four deterministic and LLM-assisted evaluation workflows:
 - **Dual-Arm Comparative Benchmark** (`POST /api/v1/projects/{id}/eval/dual-arm`, `archsynth eval benchmark`): Compares a **Control Arm** (raw ungrounded source/schema text) against a **Treatment Arm** (ontology-grounded certified context) and reports exact accuracy & score delta.
 - **Retrieval Benchmark** (`POST /api/v1/projects/{id}/eval/retrieval`, `archsynth eval retrieval`): Measures `Precision@K`, `Recall@K`, and `MRR`.
 - **Standalone Judge / Re-Scorer** (`POST /api/v1/projects/{id}/eval/judge`, `archsynth eval judge-csv <file.csv>`): Deterministic execution/token-F1 + optional LLM judge scoring CSV/JSON evaluation outputs with zero database dependency.
@@ -118,7 +118,7 @@ Aligned directly with `NVIDIA/auto-ontology-eval` (`ontology_sql_eval`) across a
 - **C4 Parallel-Column Split & Persona-Scoped Architecture Lens UI**: Renders **APIs & Interfaces | Containers & Services | Components & Modules** side-by-side in parallel columns (between System Context above and Data Stores & Controls below), deduplicates runs to 1 latest view per Architect Persona (`6/6`), and supports on-demand single-persona generation and a collapsible right chat dock.
 
 ### Pluggable 4-Gate Guardrails Adapter Architecture (`PluginCategory.GUARDRAILS`)
-Every project selects a pluggable guardrail adapter — **Native 4-Gate Guardrails** (`native_guardrails`), **NVIDIA NeMo Guardrails** (`nemo_guardrails`), **Meta Llama Guard** (`llama_guard`), or any **BYO adapter** (`entry_points` `"archsynth.guardrails"`) — enforcing four defense-in-depth gates:
+Every project selects a pluggable guardrail adapter — **Native 4-Gate Guardrails** (`native_guardrails`), **Programmable Guardrails Server** (`nemo_guardrails`), **Safety Classifier Guardrails** (`llama_guard`), or any **BYO adapter** (`entry_points` `"archsynth.guardrails"`) — enforcing four defense-in-depth gates:
 1. **Gate 1 — Ingestion** (`source_service.py`): PII & secret redaction, malicious payload stripping (`<script>`, hidden instruction comments, zero-width obfuscation), and RBAC metadata tagging.
 2. **Gate 2 — Input** (`conversation_service.py`): Prompt injection / jailbreak detection, architecture scope & blocked-topic checks, and user RBAC filter context (short-circuiting with a safe refusal before retrieval).
 3. **Gate 3 — Context**: User RBAC filtering on retrieved ontology chunks, confidence threshold filtering, indirect prompt-injection sanitization, `<untrusted_context>` delimiter isolation, and context token/char caps.
@@ -127,7 +127,7 @@ Every project selects a pluggable guardrail adapter — **Native 4-Gate Guardrai
 ### Enterprise Directory RBAC (`PluginCategory.IDENTITY`), Soft-Delete & User Preferences
 - **Super User (`admin`) vs. Architect vs. Viewer**: Pluggable identity adapters (**Local**, **LDAP / Active Directory**, **OIDC / Entra ID / Okta**, or BYO via `entry_points` `"archsynth.identity"`) with Just-In-Time (JIT) user provisioning and automatic group-to-RBAC role sync on every login (`GET /api/v1/auth/providers`, `POST /api/v1/auth/login`).
 - **Super-User-Only Soft Delete**: Project deletion (`DELETE /api/v1/projects/{id}`) is restricted strictly to **Super Users (`admin`)** and performs a non-destructive soft delete (`deleted_at`, `deleted_by`, `project.soft_delete` audit event).
-- **Per-User Preferences** (`GET/PATCH /api/v1/auth/me/preferences`): Every user persists their own theme, UI density (`comfortable` / `compact`), default Architecture Persona, diagram framework, 3D visualizer (`Orbis` / `Mindwalk`), output target/format, and chat dock visibility.
+- **Per-User Preferences** (`GET/PATCH /api/v1/auth/me/preferences`): Every user persists their own theme, UI density (`comfortable` / `compact`), default Architecture Persona, diagram framework, 3D visualizer (`3D Layered` / `3D Code City` / `Tree-sitter + NetworkX`), output target/format, and chat dock visibility.
 
 ---
 
@@ -371,7 +371,7 @@ cd frontend; npm run dev
 4. **First-Time UI Workflow:**
    - Open `http://localhost:5173`, click **Register**, create an `Architect` account, or use the dev **Fill Super User** / **Fill Architect** buttons on the Sign In screen.
    - Click **Create Project** and select your output target (`FINOS CALM`, `C4 Model`, `Structurizr`, or `Ontology JSON-LD`) and serialization (`JSON` or `YAML`).
-   - Open the project workspace to use **Chat** (Conversational UI), **Sources** (GitHub/GitLab/Confluence/Local Folder/Word `.docx`/Diagrams), **Ontology** (Discover, Certify, & NVIDIA `auto-ontology-eval` benchmarks), **Config**, and **Synthesize** (preview & download validated specs).
+   - Open the project workspace to use **Chat** (Conversational UI), **Sources** (GitHub/GitLab/Confluence/Local Folder/Word `.docx`/Diagrams), **Ontology** (Discover, Certify, & Evaluation Benchmarks), **Config**, and **Synthesize** (preview & download validated specs).
 
 ---
 
@@ -381,7 +381,7 @@ ArchSynth supports **two ways** to configure API keys and tokens — per-project
 
 1. **Option 1 — In the Web UI (Per Project, Encrypted at Rest):**
    - Open a project → **Config** (or during **Create Project**) → expand **LLM Provider Settings** (or **4-Gate LLM Guardrails** / **Ontology Engine Settings** / **Monitoring Settings**).
-   - Select your provider (`OpenAI`, `Anthropic Claude`, `Google Gemini`, `Ollama`, `NVIDIA NeMo Guardrails`, `Meta Llama Guard`, etc.), paste your key into the `Api Key` / `Api Token` field, and click **Save Project Configuration**.
+   - Select your provider (`OpenAI`, `Anthropic Claude`, `Google Gemini`, `Ollama`, external guardrails adapter, etc.), paste your key into the `Api Key` / `Api Token` field, and click **Save Project Configuration**.
    - Keys are encrypted at rest with Fernet (`ARCHSYNTH_SECRET_ENCRYPTION_KEY`) and returned masked (`********`) by the API. Leaving a masked field unchanged preserves the stored secret.
 
 2. **Option 2 — Via `.env` Environment Variables (Shared Fallback):**
@@ -393,10 +393,10 @@ ArchSynth supports **two ways** to configure API keys and tokens — per-project
 | **Anthropic Claude** | `ANTHROPIC_API_KEY` | Supports multimodal diagram vision. |
 | **Google Gemini** | `GEMINI_API_KEY` | Defaults to `gemini-2.5-flash`. |
 | **Ollama (Local)** | `OLLAMA_BASE_URL=http://localhost:11434` | No API key required. |
-| **NVIDIA NeMo Guardrails** | `NEMO_GUARDRAILS_BASE_URL`, `NEMO_GUARDRAILS_API_TOKEN` | Optional; falls back to native 4-gate guardrails when unset. |
-| **Meta Llama Guard** | `LLAMA_GUARD_ENDPOINT_URL`, `LLAMA_GUARD_API_KEY` | Works with Ollama, vLLM, or OpenAI-compatible safety endpoints. |
-| **NVIDIA Auto Ontology** | `AUTO_ONTOLOGY_BASE_URL`, `AUTO_ONTOLOGY_API_TOKEN` | Optional remote catalog sync. |
-| **Langfuse Observability** | `ARCHSYNTH_LANGFUSE_HOST`, `ARCHSYNTH_LANGFUSE_PUBLIC_KEY`, `ARCHSYNTH_LANGFUSE_SECRET_KEY` | Optional LLM tracing & cost monitoring. |
+| **Programmable Guardrails Server** | `NEMO_GUARDRAILS_BASE_URL`, `NEMO_GUARDRAILS_API_TOKEN` | Optional; falls back to native 4-gate guardrails when unset. |
+| **Safety Classifier Guardrails** | `LLAMA_GUARD_ENDPOINT_URL`, `LLAMA_GUARD_API_KEY` | Works with local or OpenAI-compatible safety endpoints. |
+| **External Auto-Ontology Service** | `AUTO_ONTOLOGY_BASE_URL`, `AUTO_ONTOLOGY_API_TOKEN` | Optional remote catalog sync. |
+| **Remote LLM Observability** | `ARCHSYNTH_LANGFUSE_HOST`, `ARCHSYNTH_LANGFUSE_PUBLIC_KEY`, `ARCHSYNTH_LANGFUSE_SECRET_KEY` | Optional LLM tracing & cost monitoring. |
 | **LDAP / OIDC Directories** | `ARCHSYNTH_LDAP_SERVER_URL`, `ARCHSYNTH_LDAP_BASE_DN`, `ARCHSYNTH_OIDC_ISSUER_URL` | Enterprise RBAC group-to-role mapping. |
 
 ---
@@ -417,7 +417,7 @@ archsynth project create --name "Payments Platform" --target calm --format yaml 
 archsynth source add <project_id> --plugin local_folder --label "Workspace" --config '{"path": "."}'
 archsynth chat send <project_id> -m "Customer calls Payment API which persists in Ledger Database with JWT RBAC"
 
-# 4. Build & validate semantic ontology + run NVIDIA auto-ontology-eval benchmarks
+# 4. Build & validate semantic ontology + run evaluation benchmarks
 archsynth ontology discover <project_id> --engine nvidia_auto_ontology
 archsynth ontology validate <project_id>
 archsynth eval benchmark <project_id> --engine nvidia_auto_ontology_eval
@@ -431,16 +431,16 @@ archsynth --api-url http://127.0.0.1:8000 --token <JWT> project list
 
 ---
 
-### Option C: Run with Docker Compose (PostgreSQL + Optional NVIDIA `pgvector` Overlay)
+### Option C: Run with Docker Compose (PostgreSQL + Optional `pgvector` Overlay)
 
 ```bash
 # Standard full stack (Backend + React/Nginx Frontend + PostgreSQL 16)
 docker compose up --build
 
-# With NVIDIA Auto Ontology + pgvector overlay
+# With pgvector ontology overlay
 docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up --build
 
-# With self-hosted Langfuse monitoring dashboard (http://localhost:3000)
+# With self-hosted observability dashboard (http://localhost:3000)
 docker compose -f docker-compose.yml -f docker-compose.langfuse.yml up --build
 
 # Run OWASP ZAP DAST security scan against the containerized backend

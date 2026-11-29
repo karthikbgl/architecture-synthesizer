@@ -14,9 +14,9 @@ export const FRAMEWORK_LANES: Record<DiagramFramework, LaneSpec[]> = {
   c4: [
     { label: "People & Actors", kinds: ["actor"], accent: "#08427b" },
     { label: "Software Systems", kinds: ["system"], accent: "#1168bd" },
-    { label: "APIs & Interfaces", kinds: ["interface"], accent: "#0891b2" },
     { label: "Containers & Services", kinds: ["container"], accent: "#0284c7" },
     { label: "Components & Modules", kinds: ["component", "domain"], accent: "#2563eb" },
+    { label: "APIs & Interfaces", kinds: ["interface"], accent: "#0891b2" },
     { label: "Data Stores & Controls", kinds: ["data_asset", "control", "metric"], accent: "#059669" },
   ],
   togaf: [

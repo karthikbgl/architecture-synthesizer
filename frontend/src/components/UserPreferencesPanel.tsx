@@ -150,8 +150,9 @@ export const UserPreferencesPanel: React.FC<UserPreferencesPanelProps> = ({
                 setPrefs({ ...prefs, default_visualizer_3d: e.target.value as Visualizer3DEngine })
               }
             >
-              <option value="orbis">Orbis Layered 3D</option>
-              <option value="mindwalk">Mindwalk Code City</option>
+              <option value="orbis">3D Layered Architecture</option>
+              <option value="mindwalk">3D Code City</option>
+              <option value="treesitter_networkx">Tree-sitter + NetworkX Code Graph</option>
             </select>
           </label>
           <label>

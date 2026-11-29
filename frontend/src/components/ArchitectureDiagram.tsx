@@ -10,6 +10,7 @@ import { simplifyArchitectureGraph, type SimplifiedGraphNode } from "../utils/di
 import { copyTextToClipboard, triggerFileDownload } from "../utils/format";
 import { FRAMEWORK_LANES, getFocusNeighborIds, laneIndexForKind } from "../utils/orbisLayout";
 import { DEFAULT_DIAGRAM_CONFIG, DIAGRAM_FRAMEWORKS } from "./DiagramConfigPanel";
+import { RecursiveStructureDrawer } from "./RecursiveStructureDrawer";
 
 interface ArchitectureDiagramProps {
   title: string;
@@ -55,6 +56,8 @@ export const ArchitectureDiagram: React.FC<ArchitectureDiagramProps> = ({
     baseConfig.detail_level ?? "simple"
   );
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [expandedKinds, setExpandedKinds] = useState<Set<string>>(() => new Set());
+  const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null);
   const [copiedSvg, setCopiedSvg] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -67,9 +70,10 @@ export const ArchitectureDiagram: React.FC<ArchitectureDiagramProps> = ({
         nodes,
         edges,
         detailLevel,
-        baseConfig.show_controls_overlay
+        baseConfig.show_controls_overlay,
+        expandedKinds
       ),
-    [nodes, edges, detailLevel, baseConfig.show_controls_overlay]
+    [nodes, edges, detailLevel, baseConfig.show_controls_overlay, expandedKinds]
   );
 
   const visibleNodes = simplified.nodes;
@@ -264,11 +268,28 @@ export const ArchitectureDiagram: React.FC<ArchitectureDiagramProps> = ({
 
   const handleNodeClick = (node: SimplifiedGraphNode): void => {
     if (node.isGroup) {
-      setFocusedId(null);
-      setDetailLevel((cur) => (cur === "simple" ? "balanced" : "detailed"));
+      expandGroupOnDiagram(node.kind);
+      const firstHidden = node.groupedItems?.[0];
+      if (firstHidden) {
+        setInspectedNodeId(firstHidden.id);
+        setFocusedId(firstHidden.id);
+      }
       return;
     }
-    setFocusedId((curr) => (curr === node.id ? null : node.id));
+    setFocusedId((curr) => {
+      const next = curr === node.id ? null : node.id;
+      setInspectedNodeId(next);
+      return next;
+    });
+  };
+
+  const expandGroupOnDiagram = (kind: string): void => {
+    setExpandedKinds((prev) => {
+      const next = new Set(prev);
+      next.add(kind);
+      return next;
+    });
+    setFocusedId(null);
   };
 
   if (visibleNodes.length === 0) {
@@ -547,9 +568,43 @@ export const ArchitectureDiagram: React.FC<ArchitectureDiagramProps> = ({
       </div>
 
       <small className="muted" style={{ display: "block", marginTop: "0.45rem" }}>
-        Tip: Click any card to isolate its connections{simplified.groupedNodeCount > 0 ? ", click a +N grouped card to expand, " : " "}
-        or switch between Simple, Balanced, and Detailed views above.
+        Tip: Click any card to inspect its endpoints, signatures &amp; OpenAPI docs
+        {simplified.groupedNodeCount > 0 ? ", or click any +N grouped card to view & expand all hidden items" : ""}.
       </small>
+
+      {expandedKinds.size > 0 ? (
+        <div className="row-gap" style={{ marginTop: "0.45rem" }}>
+          <small className="muted">Expanded groups:</small>
+          {Array.from(expandedKinds).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className="outline secondary btn-compact"
+              onClick={() =>
+                setExpandedKinds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(kind);
+                  return next;
+                })
+              }
+            >
+              Collapse {kind.replace("_", " ")}s ×
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <RecursiveStructureDrawer
+        nodes={nodes}
+        edges={edges}
+        selectedNodeId={inspectedNodeId}
+        onSelectNode={(id) => {
+          setInspectedNodeId(id);
+          if (layout.byId.has(id)) {
+            setFocusedId(id);
+          }
+        }}
+      />
     </div>
   );
 };

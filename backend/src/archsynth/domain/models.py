@@ -56,7 +56,10 @@ class UserPreferences(BaseModel):
         default="c4",
         pattern="^(c4|togaf|bian|finos_calm|archimate|fsi_payments)$",
     )
-    default_visualizer_3d: str = Field(default="orbis", pattern="^(orbis|mindwalk)$")
+    default_visualizer_3d: str = Field(
+        default="orbis",
+        pattern="^(orbis|mindwalk|treesitter_networkx)$",
+    )
     default_output_target: str = Field(default=OutputTarget.CALM.value)
     default_output_format: str = Field(default=OutputFormat.JSON.value, pattern="^(json|yaml)$")
     show_chat_dock_by_default: bool = True
@@ -105,7 +108,7 @@ class DiagramStyleConfig(BaseModel):
     )
     visualizer_3d: str = Field(
         default="orbis",
-        pattern="^(orbis|mindwalk)$",
+        pattern="^(orbis|mindwalk|treesitter_networkx)$",
         description="Default 3D visualizer engine: Orbis layered or Mindwalk city/tree replay.",
     )
     detail_level: str = Field(

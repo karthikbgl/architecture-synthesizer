@@ -27,7 +27,7 @@ export const LangfuseDashboard: React.FC<LangfuseDashboardProps> = ({ api, proje
   }, [api, projectId]);
 
   if (!dashboard) {
-    return <p aria-busy="true">Loading Langfuse observability telemetry...</p>;
+    return <p aria-busy="true">Loading observability telemetry...</p>;
   }
 
   return (
@@ -36,13 +36,13 @@ export const LangfuseDashboard: React.FC<LangfuseDashboardProps> = ({ api, proje
         <header className="row-between">
           <div>
             <h4 style={{ marginBottom: "0.2rem" }}>
-              Langfuse Monitoring &amp; LLM Observability Dashboard
+              Monitoring &amp; LLM Observability Dashboard
             </h4>
             <small className="muted">
-              Sink: <strong>{dashboard.telemetry_provider}</strong> · Remote Langfuse:{" "}
+              Sink: <strong>{dashboard.telemetry_provider}</strong> · Remote Telemetry:{" "}
               {dashboard.langfuse_configured
                 ? "Connected"
-                : "Local Store (set LANGFUSE keys to stream)"}
+                : "Local Store (configure remote telemetry endpoint to stream)"}
               {dashboard.langfuse_host ? ` · Host: ${dashboard.langfuse_host}` : ""}
             </small>
           </div>
@@ -54,7 +54,7 @@ export const LangfuseDashboard: React.FC<LangfuseDashboardProps> = ({ api, proje
                 target="_blank"
                 rel="noreferrer"
               >
-                Open Langfuse UI ↗
+                Open Telemetry UI ↗
               </a>
             ) : null}
             <button
@@ -123,7 +123,7 @@ export const LangfuseDashboard: React.FC<LangfuseDashboardProps> = ({ api, proje
                   <th>LLM</th>
                   <th>Tokens</th>
                   <th>Latency</th>
-                  <th>Langfuse</th>
+                  <th>Sync</th>
                 </tr>
               </thead>
               <tbody>

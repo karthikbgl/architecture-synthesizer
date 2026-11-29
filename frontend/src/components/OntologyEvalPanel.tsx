@@ -9,9 +9,11 @@ import type {
   RetrievalReport,
 } from "../types/api";
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
+import { ArchitectureHierarchyExplorer } from "./ArchitectureHierarchyExplorer";
 import { GenerationProgress } from "./GenerationProgress";
 import { Mindwalk3DView } from "./Mindwalk3DView";
 import { Orbis3DArchitectureView } from "./Orbis3DArchitectureView";
+import { TreeSitterNetworkXView } from "./TreeSitterNetworkXView";
 
 interface OntologyEvalPanelProps {
   api: ApiClient;
@@ -39,7 +41,9 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isBuilding, setIsBuilding] = useState(false);
   const [buildLabel, setBuildLabel] = useState("");
-  const [viewMode, setViewMode] = useState<"2d" | "orbis" | "mindwalk">("2d");
+  const [viewMode, setViewMode] = useState<
+    "hierarchy" | "2d" | "orbis" | "mindwalk" | "treesitter_networkx"
+  >("hierarchy");
 
   const handleBuild = async (engine?: string): Promise<void> => {
     setErrorMsg(null);
@@ -47,7 +51,7 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
     setIsBuilding(true);
     setBuildLabel(
       engine === "nvidia_auto_ontology"
-        ? "Building ontology with NVIDIA Auto Ontology..."
+        ? "Building ontology with External Auto-Ontology Engine..."
         : "Building ontology with Native Semantic Engine..."
     );
     try {
@@ -122,7 +126,7 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
                 disabled={isBuilding}
                 onClick={() => void handleBuild("nvidia_auto_ontology")}
               >
-                Build (NVIDIA Auto Ontology)
+                Build (Auto-Ontology)
               </button>
             </div>
           ) : null}
@@ -159,7 +163,16 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
 
         {ontology && ontology.entities.length > 0 ? (
           <>
-            <div role="group" style={{ marginBottom: "0.75rem", maxWidth: "540px" }}>
+            <div className="artifact-tab-bar" style={{ marginBottom: "0.75rem" }}>
+              <button
+                type="button"
+                className={
+                  viewMode === "hierarchy" ? "btn-compact" : "outline secondary btn-compact"
+                }
+                onClick={() => setViewMode("hierarchy")}
+              >
+                Hierarchy Explorer
+              </button>
               <button
                 type="button"
                 className={viewMode === "2d" ? "btn-compact" : "outline secondary btn-compact"}
@@ -172,17 +185,34 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
                 className={viewMode === "orbis" ? "btn-compact" : "outline secondary btn-compact"}
                 onClick={() => setViewMode("orbis")}
               >
-                3D Layered (Orbis)
+                3D Layered View
               </button>
               <button
                 type="button"
                 className={viewMode === "mindwalk" ? "btn-compact" : "outline secondary btn-compact"}
                 onClick={() => setViewMode("mindwalk")}
               >
-                3D City (Mindwalk)
+                3D Code City
+              </button>
+              <button
+                type="button"
+                className={
+                  viewMode === "treesitter_networkx"
+                    ? "btn-compact"
+                    : "outline secondary btn-compact"
+                }
+                onClick={() => setViewMode("treesitter_networkx")}
+              >
+                Code Graph (Tree-sitter + NetworkX)
               </button>
             </div>
-            {viewMode === "orbis" ? (
+            {viewMode === "hierarchy" ? (
+              <ArchitectureHierarchyExplorer
+                title={`${ontology.project_name} Ontology`}
+                nodes={ontology.entities}
+                edges={ontology.relations}
+              />
+            ) : viewMode === "orbis" ? (
               <Orbis3DArchitectureView
                 title={`${ontology.project_name} Ontology`}
                 nodes={ontology.entities}
@@ -194,6 +224,16 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
                 title={`${ontology.project_name} Ontology`}
                 nodes={ontology.entities}
                 edges={ontology.relations}
+              />
+            ) : viewMode === "treesitter_networkx" ? (
+              <TreeSitterNetworkXView
+                title={`${ontology.project_name} Ontology`}
+                nodes={ontology.entities}
+                edges={ontology.relations}
+                codeGraph={
+                  (ontology.metadata?.networkx_code_graph as Record<string, unknown> | undefined) ??
+                  null
+                }
               />
             ) : (
               <ArchitectureDiagram
@@ -366,7 +406,7 @@ export const OntologyEvalPanel: React.FC<OntologyEvalPanelProps> = ({
 
       <article>
         <header className="row-between">
-          <h4 style={{ marginBottom: 0 }}>NVIDIA auto-ontology-eval Benchmarks</h4>
+          <h4 style={{ marginBottom: 0 }}>Ontology Evaluation Benchmarks</h4>
           {editable ? (
             <div className="row-gap">
               <button
