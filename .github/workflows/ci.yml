@@ -77,4 +77,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run OWASP ZAP API DAST against live containerized backend
-        run: docker compose --profile dast up --abort-on-container-exit zap-dast
+        run: |
+          chmod -R a+rwX security/zap
+          docker compose --profile dast up --build --abort-on-container-exit --exit-code-from zap-dast zap-dast

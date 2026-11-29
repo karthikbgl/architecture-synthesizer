@@ -19,9 +19,11 @@ jobs:
       maxDuration: 2
   - type: activeScan
     parameters:
-      policy: "API-minimal"
       maxRuleDurationInMins: 1
       maxScanDurationInMins: 5
+    policyDefinition:
+      defaultStrength: "low"
+      defaultThreshold: "medium"
   - type: report
     parameters:
       template: "traditional-json"

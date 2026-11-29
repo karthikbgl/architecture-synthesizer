@@ -12,7 +12,9 @@ FROM python:3.12-slim AS runtime
 RUN useradd --create-home --uid 10001 archsynth
 WORKDIR /app
 COPY --from=builder /wheels /wheels
-RUN pip install --no-cache-dir /wheels/*.whl && rm -rf /wheels
+RUN pip install --no-cache-dir /wheels/*.whl && rm -rf /wheels \
+    && mkdir -p /app/data/uploads /app/data/artifact_store \
+    && chown -R archsynth:archsynth /app
 USER archsynth
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')"

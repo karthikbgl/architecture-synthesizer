@@ -27,6 +27,12 @@ services:
       ARCHSYNTH_DATABASE_URL: postgresql+psycopg://archsynth:${POSTGRES_PASSWORD:-archsynth_dev_only}@postgres:5432/archsynth
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,7 +49,8 @@ services:
     image: ghcr.io/zaproxy/zaproxy:stable
     profiles: ["dast"]
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     volumes:
       - ./security/zap:/zap/wrk:rw
     command: ["zap.sh", "-cmd", "-autorun", "/zap/wrk/zap-baseline.yaml"]
