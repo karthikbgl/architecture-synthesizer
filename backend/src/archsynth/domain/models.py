@@ -40,6 +40,28 @@ class OutputFormat(str, Enum):
     YAML = "yaml"
 
 
+class UserPreferences(BaseModel):
+    """Per-user UI, persona, and diagram preferences persisted across sessions."""
+
+    theme: str = Field(default="light", pattern="^(light|dark)$")
+    ui_density: str = Field(default="comfortable", pattern="^(comfortable|compact)$")
+    default_lens: str = Field(
+        default="solution_architect",
+        pattern=(
+            "^(solution_architect|enterprise_architect|security_architect|"
+            "data_architect|information_architect|cloud_platform_architect)$"
+        ),
+    )
+    default_diagram_framework: str = Field(
+        default="c4",
+        pattern="^(c4|togaf|bian|finos_calm|archimate|fsi_payments)$",
+    )
+    default_visualizer_3d: str = Field(default="orbis", pattern="^(orbis|mindwalk)$")
+    default_output_target: str = Field(default=OutputTarget.CALM.value)
+    default_output_format: str = Field(default=OutputFormat.JSON.value, pattern="^(json|yaml)$")
+    show_chat_dock_by_default: bool = True
+
+
 class UserRecord(BaseModel):
     """Domain representation of an application user."""
 
@@ -48,6 +70,7 @@ class UserRecord(BaseModel):
     full_name: str
     role: Role = Role.ARCHITECT
     is_active: bool = True
+    preferences: UserPreferences = Field(default_factory=UserPreferences)
     created_at: datetime = Field(default_factory=utc_now)
 
 
@@ -124,6 +147,8 @@ class ProjectRecord(BaseModel):
     config: ProjectConfig = Field(default_factory=ProjectConfig)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
+    deleted_at: Optional[datetime] = None
+    deleted_by: Optional[str] = None
 
 
 class SourceRecord(BaseModel):

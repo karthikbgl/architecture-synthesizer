@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, status
 from archsynth.api.deps import get_container, get_current_user
 from archsynth.api.schemas import LoginRequest, RegisterRequest, TokenResponse, UpdateRoleRequest
 from archsynth.container import AppContainer
-from archsynth.domain.models import Role, UserRecord
+from archsynth.domain.models import Role, UserPreferences, UserRecord
 from archsynth.plugins.base import PluginDescriptor
 from archsynth.services.audit_service import AuditEvent
 from archsynth.services.auth_service import AuthService
@@ -55,6 +55,22 @@ def login(
 @router.get("/me", response_model=UserRecord)
 def me(current_user: UserRecord = Depends(get_current_user)) -> UserRecord:
     return current_user
+
+
+@router.get("/me/preferences", response_model=UserPreferences)
+def get_my_preferences(current_user: UserRecord = Depends(get_current_user)) -> UserPreferences:
+    """Return the authenticated user's saved UI, persona, and diagram preferences."""
+    return current_user.preferences
+
+
+@router.patch("/me/preferences", response_model=UserRecord)
+def update_my_preferences(
+    payload: UserPreferences,
+    current_user: UserRecord = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> UserRecord:
+    """Persist per-user UI, persona, and diagram preferences."""
+    return container.auth.update_preferences(current_user, payload)
 
 
 @router.get("/users", response_model=List[UserRecord])

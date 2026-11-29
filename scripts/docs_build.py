@@ -407,9 +407,35 @@ This repository uses an **Archify-compatible Docs-as-Code** workflow so architec
    - React UI: `http://localhost:5173` (Vite automatically proxies `/api` and `/health` to `http://127.0.0.1:8000`).
 
 4. **First-Time UI Workflow:**
-   - Open `http://localhost:5173`, click **Register**, create an `Architect` account, and sign in.
+   - Open `http://localhost:5173`, click **Register**, create an `Architect` account, or use the dev **Fill Super User** / **Fill Architect** buttons on the Sign In screen.
    - Click **Create Project** and select your output target (`FINOS CALM`, `C4 Model`, `Structurizr`, or `Ontology JSON-LD`) and serialization (`JSON` or `YAML`).
    - Open the project workspace to use **Chat** (Conversational UI), **Sources** (GitHub/GitLab/Confluence/Local Folder/Word `.docx`/Diagrams), **Ontology** (Discover, Certify, & NVIDIA `auto-ontology-eval` benchmarks), **Config**, and **Synthesize** (preview & download validated specs).
+
+---
+
+### Configuring API Keys (UI vs. `.env`)
+
+ArchSynth supports **two ways** to configure API keys and tokens — per-project in the UI (encrypted at rest) or globally via `.env` environment variables:
+
+1. **Option 1 — In the Web UI (Per Project, Encrypted at Rest):**
+   - Open a project → **Config** (or during **Create Project**) → expand **LLM Provider Settings** (or **4-Gate LLM Guardrails** / **Ontology Engine Settings** / **Monitoring Settings**).
+   - Select your provider (`OpenAI`, `Anthropic Claude`, `Google Gemini`, `Ollama`, `NVIDIA NeMo Guardrails`, `Meta Llama Guard`, etc.), paste your key into the `Api Key` / `Api Token` field, and click **Save Project Configuration**.
+   - Keys are encrypted at rest with Fernet (`ARCHSYNTH_SECRET_ENCRYPTION_KEY`) and returned masked (`********`) by the API. Leaving a masked field unchanged preserves the stored secret.
+
+2. **Option 2 — Via `.env` Environment Variables (Shared Fallback):**
+   - Copy `.env.example` to `.env` in the repository root, fill in the keys you need, and restart the backend (`make dev-backend`). Any project with an empty `api_key` field automatically falls back to the matching environment variable:
+
+| Integration | Environment Variable(s) | Notes |
+|---|---|---|
+| **OpenAI** | `OPENAI_API_KEY` | Also supports OpenAI-compatible `base_url` in project config. |
+| **Anthropic Claude** | `ANTHROPIC_API_KEY` | Supports multimodal diagram vision. |
+| **Google Gemini** | `GEMINI_API_KEY` | Defaults to `gemini-2.5-flash`. |
+| **Ollama (Local)** | `OLLAMA_BASE_URL=http://localhost:11434` | No API key required. |
+| **NVIDIA NeMo Guardrails** | `NEMO_GUARDRAILS_BASE_URL`, `NEMO_GUARDRAILS_API_TOKEN` | Optional; falls back to native 4-gate guardrails when unset. |
+| **Meta Llama Guard** | `LLAMA_GUARD_ENDPOINT_URL`, `LLAMA_GUARD_API_KEY` | Works with Ollama, vLLM, or OpenAI-compatible safety endpoints. |
+| **NVIDIA Auto Ontology** | `AUTO_ONTOLOGY_BASE_URL`, `AUTO_ONTOLOGY_API_TOKEN` | Optional remote catalog sync. |
+| **Langfuse Observability** | `ARCHSYNTH_LANGFUSE_HOST`, `ARCHSYNTH_LANGFUSE_PUBLIC_KEY`, `ARCHSYNTH_LANGFUSE_SECRET_KEY` | Optional LLM tracing & cost monitoring. |
+| **LDAP / OIDC Directories** | `ARCHSYNTH_LDAP_SERVER_URL`, `ARCHSYNTH_LDAP_BASE_DN`, `ARCHSYNTH_OIDC_ISSUER_URL` | Enterprise RBAC group-to-role mapping. |
 
 ---
 

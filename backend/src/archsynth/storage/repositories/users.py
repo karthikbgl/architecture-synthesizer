@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from typing import List, Optional, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from archsynth.domain.models import Role, UserRecord
+from archsynth.domain.models import Role, UserPreferences, UserRecord
 from archsynth.storage.models import UserORM
 
 
 class UserSqlRepository:
-    """SQL repository dedicated to user accounts and RBAC roles."""
+    """SQL repository dedicated to user accounts, RBAC roles, and per-user preferences."""
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._sessions = session_factory
@@ -26,6 +27,7 @@ class UserSqlRepository:
                 password_hash=password_hash,
                 role=user.role.value,
                 is_active=user.is_active,
+                preferences_json=user.preferences.model_dump_json(),
                 created_at=user.created_at,
             )
             session.add(row)
@@ -57,13 +59,29 @@ class UserSqlRepository:
             session.refresh(row)
             return self._to_record(row)
 
+    def update_preferences(self, user_id: str, preferences: UserPreferences) -> Optional[UserRecord]:
+        with self._sessions() as session:
+            row = session.get(UserORM, user_id)
+            if row is None:
+                return None
+            row.preferences_json = preferences.model_dump_json()
+            session.commit()
+            session.refresh(row)
+            return self._to_record(row)
+
     @staticmethod
     def _to_record(row: UserORM) -> UserRecord:
+        raw_prefs = getattr(row, "preferences_json", "{}") or "{}"
+        try:
+            prefs = UserPreferences.model_validate(json.loads(raw_prefs))
+        except Exception:
+            prefs = UserPreferences()
         return UserRecord(
             id=row.id,
             email=row.email,
             full_name=row.full_name,
             role=Role(row.role),
             is_active=row.is_active,
+            preferences=prefs,
             created_at=row.created_at,
         )

@@ -11,6 +11,7 @@ from archsynth.domain.models import (
     Role,
     SourceRecord,
     SynthesisRunRecord,
+    UserPreferences,
     UserRecord,
 )
 from archsynth.domain.ontology import ArchitectureOntology
@@ -35,6 +36,8 @@ class Repository(Protocol):
 
     def update_user_role(self, user_id: str, role: Role) -> Optional[UserRecord]: ...
 
+    def update_user_preferences(self, user_id: str, preferences: UserPreferences) -> Optional[UserRecord]: ...
+
     # Projects
     def create_project(self, project: ProjectRecord, encrypted_config: str) -> ProjectRecord: ...
 
@@ -44,7 +47,7 @@ class Repository(Protocol):
 
     def update_project(self, project: ProjectRecord, encrypted_config: str) -> Optional[ProjectRecord]: ...
 
-    def delete_project(self, project_id: str) -> bool: ...
+    def delete_project(self, project_id: str, deleted_by: Optional[str] = None) -> bool: ...
 
     # Sources
     def create_source(self, source: SourceRecord, encrypted_config: str) -> SourceRecord: ...

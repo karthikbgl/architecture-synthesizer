@@ -107,18 +107,18 @@ class ProjectService:
         return self._mask_project(existing)
 
     def delete_project(self, actor: UserRecord, project_id: str) -> None:
-        AuthService.require_roles(actor, [Role.ADMIN, Role.ARCHITECT])
-        existing = self.get_project(actor, project_id)
-        if actor.role != Role.ADMIN and existing.owner_id != actor.id:
-            raise AuthorizationError("Only the project owner or an admin may delete this project")
-        if not self._repo.delete_project(project_id):
+        """Super-User-only soft delete of a project (preserves row & audit trail)."""
+        AuthService.require_roles(actor, [Role.ADMIN])
+        self.get_project(actor, project_id)
+        if not self._repo.delete_project(project_id, deleted_by=actor.id):
             raise NotFoundError(f"Project {project_id!r} not found")
         self._audit.record(
-            action="project.delete",
+            action="project.soft_delete",
             actor_id=actor.id,
             actor_email=actor.email,
             resource_type="project",
             resource_id=project_id,
+            details={"soft_delete": True, "deleted_by": actor.id},
         )
 
     def _mask_project(self, project: ProjectRecord) -> ProjectRecord:

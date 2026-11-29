@@ -131,18 +131,31 @@ export const ArchitectureDiagram: React.FC<ArchitectureDiagramProps> = ({
       };
     }
 
-    // First pass: calculate total canvas width so rows can be centered cleanly
+    // First pass: calculate total canvas width so rows & parallel C4 columns center cleanly
+    const useC4ParallelSplit = activeFramework === "c4";
+    const parallelIndices = useC4ParallelSplit ? [2, 3, 4] : [];
+    const activeParallelCols = parallelIndices.filter((idx) => (grouped[idx]?.length ?? 0) > 0);
+    const PARALLEL_COL_W = CARD_W + 32;
+    const PARALLEL_COL_GAP = 24;
+
     let maxWidth = 780;
-    grouped.forEach((items) => {
+    grouped.forEach((items, idx) => {
+      if (parallelIndices.includes(idx)) return;
       const cols = Math.min(MAX_PER_ROW, items.length);
       if (cols > 0) {
         const rowW = cols * CARD_W + (cols - 1) * GAP_X;
         maxWidth = Math.max(maxWidth, rowW + PAD_X * 2);
       }
     });
+    if (activeParallelCols.length > 0) {
+      const parallelW =
+        activeParallelCols.length * PARALLEL_COL_W +
+        (activeParallelCols.length - 1) * PARALLEL_COL_GAP;
+      maxWidth = Math.max(maxWidth, parallelW + PAD_X * 2);
+    }
 
     let cursorY = PAD_Y;
-    grouped.forEach((items, laneIdx) => {
+    const renderHorizontalBand = (items: SimplifiedGraphNode[], laneIdx: number): void => {
       if (items.length === 0) return;
       const lane = lanes[laneIdx];
       const rows = Math.ceil(items.length / MAX_PER_ROW);
@@ -173,7 +186,53 @@ export const ArchitectureDiagram: React.FC<ArchitectureDiagramProps> = ({
         accent: lane.accent,
       });
       cursorY += LAYER_GAP;
-    });
+    };
+
+    if (useC4ParallelSplit) {
+      // C4 Level 1 (Top): People & Actors + Software Systems
+      renderHorizontalBand(grouped[0] ?? [], 0);
+      renderHorizontalBand(grouped[1] ?? [], 1);
+
+      // C4 Level 2/3 Parallel Split (Middle): APIs & Interfaces | Containers & Services | Components & Modules
+      if (activeParallelCols.length > 0) {
+        const totalParallelW =
+          activeParallelCols.length * PARALLEL_COL_W +
+          (activeParallelCols.length - 1) * PARALLEL_COL_GAP;
+        const startColX = (maxWidth - totalParallelW) / 2;
+        const maxItemsInCol = Math.max(...activeParallelCols.map((idx) => grouped[idx].length));
+        const bandTop = cursorY;
+        const bandHeight = 36 + maxItemsInCol * (CARD_H + GAP_Y) + 8;
+
+        activeParallelCols.forEach((laneIdx, colPos) => {
+          const lane = lanes[laneIdx];
+          const colX = startColX + colPos * (PARALLEL_COL_W + PARALLEL_COL_GAP);
+          layerBands.push({
+            label: lane.label,
+            x: colX,
+            y: bandTop,
+            w: PARALLEL_COL_W,
+            h: bandHeight,
+            accent: lane.accent,
+          });
+          grouped[laneIdx].forEach((node, rowIdx) => {
+            positioned.push({
+              node,
+              x: colX + (PARALLEL_COL_W - CARD_W) / 2,
+              y: bandTop + 32 + rowIdx * (CARD_H + GAP_Y),
+              w: CARD_W,
+              h: CARD_H,
+              accent: lane.accent,
+            });
+          });
+        });
+        cursorY = bandTop + bandHeight + LAYER_GAP;
+      }
+
+      // C4 Data & Governance (Bottom): Data Stores & Controls
+      renderHorizontalBand(grouped[5] ?? [], 5);
+    } else {
+      grouped.forEach((items, laneIdx) => renderHorizontalBand(items, laneIdx));
+    }
 
     const byId = new Map<string, PositionedNode>();
     positioned.forEach((p) => byId.set(p.node.id, p));

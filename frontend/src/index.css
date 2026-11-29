@@ -70,9 +70,40 @@
   color: var(--pico-ins-color);
 }
 
-.pill-err {
+.pill-err,
+.pill-error {
   border-color: var(--pico-del-color);
   color: var(--pico-del-color);
+}
+
+.pill-warn {
+  border-color: #d97706;
+  color: #b45309;
+}
+
+[data-theme="dark"] .pill-warn {
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.overflow-auto {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+[data-density="compact"] {
+  --pico-font-size: 88%;
+  --pico-spacing: 0.72rem;
+}
+
+[data-density="compact"] article {
+  padding: 0.85rem 1rem;
 }
 
 .notice {
@@ -266,6 +297,12 @@
   align-items: start;
 }
 
+.onboarding-split-single {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
 .onboarding-section {
   padding-left: 0.85rem;
   border-left: 3px solid var(--pico-primary);
@@ -352,7 +389,10 @@
 }
 
 .step-nav-active {
-  border-left: 4px solid var(--pico-primary-focus, #015887);
+  background: color-mix(in srgb, var(--pico-primary) 14%, var(--pico-card-background-color)) !important;
+  color: var(--pico-color) !important;
+  border-color: var(--pico-primary) !important;
+  border-left: 4px solid var(--pico-primary) !important;
 }
 
 .workspace-main {
@@ -508,7 +548,7 @@
 /* Architecture Lens Persona Cards */
 .lens-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
   gap: 0.65rem;
 }
 
@@ -521,11 +561,20 @@
   margin-bottom: 0;
   width: 100%;
   font-size: 0.86rem;
+  background: var(--pico-card-background-color);
+  color: var(--pico-color);
 }
 
 .lens-card-active {
-  border-left: 4px solid var(--pico-primary-focus, #015887);
+  background: color-mix(in srgb, var(--pico-primary) 13%, var(--pico-card-background-color)) !important;
+  color: var(--pico-color) !important;
+  border-color: var(--pico-primary) !important;
+  border-left: 4px solid var(--pico-primary) !important;
   box-shadow: 0 0 0 1px var(--pico-primary);
+}
+
+.workspace-layout-no-chat {
+  grid-template-columns: var(--left-pane-width, 235px) 8px minmax(0, 1fr);
 }
 
 .mermaid-viewport {

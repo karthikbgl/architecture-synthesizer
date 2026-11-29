@@ -16,6 +16,7 @@ import type {
   SynthesisRunRecord,
   TokenResponse,
   TraceRecord,
+  UserPreferences,
   UserRecord,
 } from "../types/api";
 
@@ -99,6 +100,17 @@ export class ApiClient {
     return this.request("/api/v1/auth/me");
   }
 
+  getPreferences(): Promise<UserPreferences> {
+    return this.request("/api/v1/auth/me/preferences");
+  }
+
+  updatePreferences(preferences: UserPreferences): Promise<UserRecord> {
+    return this.request("/api/v1/auth/me/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(preferences),
+    });
+  }
+
   listUsers(): Promise<UserRecord[]> {
     return this.request("/api/v1/auth/users");
   }
@@ -131,6 +143,12 @@ export class ApiClient {
     return this.request(`/api/v1/projects/${projectId}`, {
       method: "PATCH",
       body: JSON.stringify({ config }),
+    });
+  }
+
+  deleteProject(projectId: string): Promise<void> {
+    return this.request(`/api/v1/projects/${projectId}`, {
+      method: "DELETE",
     });
   }
 

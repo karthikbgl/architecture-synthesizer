@@ -623,6 +623,90 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({
             </div>
           ) : null}
 
+          {bundle.application_summary.domain_map?.dual_lens &&
+          bundle.application_summary.domain_map.dual_lens.alignment_matrix.diagnostics.length > 0 ? (
+            <div className="provenance-panel" style={{ marginBottom: "0.85rem" }}>
+              <div className="row-between" style={{ marginBottom: "0.4rem" }}>
+                <strong>Dual-Lens Alignment Matrix (Business vs. Tech)</strong>
+                <div className="row-gap">
+                  <span className="pill pill-primary">
+                    Topology:{" "}
+                    {bundle.application_summary.domain_map.dual_lens.tech_lens.topology_style.replace(
+                      /_/g,
+                      " "
+                    )}
+                  </span>
+                  <span className="pill pill-ok">
+                    Alignment:{" "}
+                    {Math.round(
+                      bundle.application_summary.domain_map.dual_lens.alignment_matrix
+                        .alignment_score * 100
+                    )}
+                    %
+                  </span>
+                  {bundle.application_summary.domain_map.dual_lens.alignment_matrix
+                    .scattered_domains > 0 ? (
+                    <span className="pill pill-warn">
+                      Scattered:{" "}
+                      {
+                        bundle.application_summary.domain_map.dual_lens.alignment_matrix
+                          .scattered_domains
+                      }
+                    </span>
+                  ) : null}
+                  {bundle.application_summary.domain_map.dual_lens.alignment_matrix
+                    .leaky_abstraction_count > 0 ? (
+                    <span className="pill pill-error">
+                      Leaky:{" "}
+                      {
+                        bundle.application_summary.domain_map.dual_lens.alignment_matrix
+                          .leaky_abstraction_count
+                      }
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <div className="overflow-auto">
+                <table className="striped" style={{ marginBottom: 0 }}>
+                  <thead>
+                    <tr>
+                      <th>Subject</th>
+                      <th>Diagnosis</th>
+                      <th>Physical Folders</th>
+                      <th>Recommendation</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bundle.application_summary.domain_map.dual_lens.alignment_matrix.diagnostics.map(
+                      (diag, idx) => (
+                        <tr key={`${diag.diagnosis}-${diag.subject}-${idx}`}>
+                          <td>
+                            <strong>{diag.subject}</strong>
+                          </td>
+                          <td>
+                            <span
+                              className={`pill ${
+                                diag.severity === "high"
+                                  ? "pill-error"
+                                  : diag.severity === "warning"
+                                    ? "pill-warn"
+                                    : "pill-ok"
+                              }`}
+                            >
+                              {diag.diagnosis.replace(/_/g, " ")}
+                            </span>
+                          </td>
+                          <td>{diag.physical_folders.join(", ") || "—"}</td>
+                          <td>{diag.recommendation}</td>
+                        </tr>
+                      )
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
           {bundle.application_summary.module_summaries.length > 0 ? (
             <div className="overflow-auto">
               <strong>Module &amp; Source Code Breakdown</strong>

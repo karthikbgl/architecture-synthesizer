@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
@@ -16,6 +16,7 @@ from archsynth.domain.models import (
     Role,
     SourceRecord,
     SynthesisRunRecord,
+    UserPreferences,
     UserRecord,
 )
 from archsynth.domain.ontology import ArchitectureOntology
@@ -63,6 +64,16 @@ class SqlRepository:
 
     def init_schema(self) -> None:
         Base.metadata.create_all(self.engine)
+        # Non-destructive column upgrade for existing SQLite/Postgres databases lacking soft-delete columns
+        cols = {c["name"] for c in inspect(self.engine).get_columns("projects")}
+        user_cols = {c["name"] for c in inspect(self.engine).get_columns("users")}
+        with self.engine.begin() as conn:
+            if "deleted_at" not in cols:
+                conn.execute(text("ALTER TABLE projects ADD COLUMN deleted_at DATETIME"))
+            if "deleted_by" not in cols:
+                conn.execute(text("ALTER TABLE projects ADD COLUMN deleted_by VARCHAR(64)"))
+            if "preferences_json" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN preferences_json TEXT DEFAULT '{}'"))
 
     def health_check(self) -> bool:
         try:
@@ -88,6 +99,9 @@ class SqlRepository:
     def update_user_role(self, user_id: str, role: Role) -> Optional[UserRecord]:
         return self.users.update_role(user_id, role)
 
+    def update_user_preferences(self, user_id: str, preferences: UserPreferences) -> Optional[UserRecord]:
+        return self.users.update_preferences(user_id, preferences)
+
     # --- Projects ---
     def create_project(self, project: ProjectRecord, encrypted_config: str) -> ProjectRecord:
         return self.projects.create(project, encrypted_config)
@@ -101,8 +115,8 @@ class SqlRepository:
     def update_project(self, project: ProjectRecord, encrypted_config: str) -> Optional[ProjectRecord]:
         return self.projects.update(project, encrypted_config)
 
-    def delete_project(self, project_id: str) -> bool:
-        return self.projects.delete(project_id)
+    def delete_project(self, project_id: str, deleted_by: Optional[str] = None) -> bool:
+        return self.projects.delete(project_id, deleted_by=deleted_by)
 
     # --- Sources ---
     def create_source(self, source: SourceRecord, encrypted_config: str) -> SourceRecord:

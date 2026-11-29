@@ -34,6 +34,7 @@ from archsynth.utils.domain_clustering import (
     ServiceBoundaryPacket,
     cluster_repository_boundaries,
 )
+from archsynth.utils.dual_lens_analyzer import run_dual_lens_analysis
 
 STAGE1_MAP_SYSTEM_PROMPT = (
     "You are a software architect analyzing ONE bounded microservice from stripped public interfaces, "
@@ -533,6 +534,25 @@ def run_two_stage_map_reduce(
                     )
                 )
 
+    dual_lens = run_dual_lens_analysis(
+        artifacts=artifacts,
+        deployment_boundaries=sum(
+            1 for s in boundary_map.services if any("marker:" in sig for sig in s.boundary_signals)
+        ),
+        llm_provider=llm_provider,
+        llm_config=llm_config,
+    )
+    for dom in dual_lens.business_domain_lens.domains[:8]:
+        ontology.upsert_term(
+            BusinessTerm(
+                id=slugify_id("term", dom.domain_name),
+                term=dom.domain_name,
+                definition=dom.business_problem
+                or f"Business domain spanning {', '.join(dom.physical_folders)}.",
+                source="dual_lens:business_domain",
+            )
+        )
+
     return {
         "pipeline": "two_stage_map_reduce",
         "total_files_scanned": boundary_map.total_files_scanned,
@@ -549,4 +569,5 @@ def run_two_stage_map_reduce(
             "rejected_detections": grounding_stats.rejected,
             "labels": sorted(grounding_stats.labels),
         },
+        "dual_lens": dual_lens.model_dump(),
     }

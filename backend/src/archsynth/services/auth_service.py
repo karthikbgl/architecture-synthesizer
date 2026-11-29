@@ -16,7 +16,7 @@ from archsynth.domain.errors import (
     NotFoundError,
     ValidationError,
 )
-from archsynth.domain.models import Role, UserRecord
+from archsynth.domain.models import Role, UserPreferences, UserRecord
 from archsynth.plugins.base import DirectoryIdentity, PluginDescriptor
 from archsynth.plugins.registry import PluginRegistry
 from archsynth.storage.base import Repository
@@ -211,4 +211,11 @@ class AuthService:
         updated = self._repo.update_user_role(target_user_id, new_role)
         if updated is None:
             raise NotFoundError(f"User {target_user_id!r} not found")
+        return updated
+
+    def update_preferences(self, actor: UserRecord, preferences: UserPreferences) -> UserRecord:
+        """Persist per-user UI, persona, and diagram preferences for the authenticated user."""
+        updated = self._repo.update_user_preferences(actor.id, preferences)
+        if updated is None:
+            raise NotFoundError(f"User {actor.id!r} not found")
         return updated

@@ -14,13 +14,15 @@ export const FRAMEWORK_LANES: Record<DiagramFramework, LaneSpec[]> = {
   c4: [
     { label: "People & Actors", kinds: ["actor"], accent: "#08427b" },
     { label: "Software Systems", kinds: ["system"], accent: "#1168bd" },
-    { label: "Containers & APIs", kinds: ["container", "interface"], accent: "#0284c7" },
+    { label: "APIs & Interfaces", kinds: ["interface"], accent: "#0891b2" },
+    { label: "Containers & Services", kinds: ["container"], accent: "#0284c7" },
     { label: "Components & Modules", kinds: ["component", "domain"], accent: "#2563eb" },
     { label: "Data Stores & Controls", kinds: ["data_asset", "control", "metric"], accent: "#059669" },
   ],
   togaf: [
     { label: "Business Architecture", kinds: ["actor", "domain"], accent: "#b45309" },
-    { label: "Application Architecture", kinds: ["system", "container", "component", "interface"], accent: "#1d4ed8" },
+    { label: "APIs & Integration Interfaces", kinds: ["interface"], accent: "#0891b2" },
+    { label: "Application Architecture", kinds: ["system", "container", "component"], accent: "#1d4ed8" },
     { label: "Data Architecture", kinds: ["data_asset"], accent: "#0f766e" },
     { label: "Technology & Security Governance", kinds: ["control", "metric"], accent: "#047857" },
   ],
@@ -39,7 +41,8 @@ export const FRAMEWORK_LANES: Record<DiagramFramework, LaneSpec[]> = {
   archimate: [
     { label: "Motivation & Stakeholders", kinds: ["actor", "control", "metric"], accent: "#7e22ce" },
     { label: "Business & Domain Layer", kinds: ["domain", "system"], accent: "#b45309" },
-    { label: "Application Layer", kinds: ["container", "component", "interface"], accent: "#0284c7" },
+    { label: "Application Interfaces & APIs", kinds: ["interface"], accent: "#0891b2" },
+    { label: "Application Containers & Components", kinds: ["container", "component"], accent: "#0284c7" },
     { label: "Data & Infrastructure Layer", kinds: ["data_asset"], accent: "#047857" },
   ],
   fsi_payments: [

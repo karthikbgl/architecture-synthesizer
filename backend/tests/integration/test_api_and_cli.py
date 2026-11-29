@@ -201,7 +201,9 @@ def test_full_api_workflow(
         ).status_code
         == 204
     )
-    assert client.delete(f"/api/v1/projects/{project_id}", headers=architect_headers).status_code == 204
+    # Project deletion is soft-delete only and restricted to Super Users (admin)
+    assert client.delete(f"/api/v1/projects/{project_id}", headers=architect_headers).status_code == 403
+    assert client.delete(f"/api/v1/projects/{project_id}", headers=admin_headers).status_code == 204
 
 
 def test_cli_end_to_end_local_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

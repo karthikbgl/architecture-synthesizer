@@ -22,7 +22,8 @@ FRAMEWORK_LANE_SPECS: Dict[str, Tuple[Tuple[str, Tuple[OntologyEntityKind, ...]]
     "c4": (
         ("People & Actors", (OntologyEntityKind.ACTOR,)),
         ("Software Systems", (OntologyEntityKind.SYSTEM,)),
-        ("Containers & APIs", (OntologyEntityKind.CONTAINER, OntologyEntityKind.INTERFACE)),
+        ("APIs & Interfaces", (OntologyEntityKind.INTERFACE,)),
+        ("Containers & Services", (OntologyEntityKind.CONTAINER,)),
         ("Components & Modules", (OntologyEntityKind.COMPONENT, OntologyEntityKind.DOMAIN)),
         (
             "Data Stores & Controls",
@@ -31,13 +32,13 @@ FRAMEWORK_LANE_SPECS: Dict[str, Tuple[Tuple[str, Tuple[OntologyEntityKind, ...]]
     ),
     "togaf": (
         ("Business Architecture", (OntologyEntityKind.ACTOR, OntologyEntityKind.DOMAIN)),
+        ("APIs & Integration Interfaces", (OntologyEntityKind.INTERFACE,)),
         (
             "Application Architecture",
             (
                 OntologyEntityKind.SYSTEM,
                 OntologyEntityKind.CONTAINER,
                 OntologyEntityKind.COMPONENT,
-                OntologyEntityKind.INTERFACE,
             ),
         ),
         ("Data Architecture", (OntologyEntityKind.DATA_ASSET,)),
@@ -80,9 +81,10 @@ FRAMEWORK_LANE_SPECS: Dict[str, Tuple[Tuple[str, Tuple[OntologyEntityKind, ...]]
             (OntologyEntityKind.ACTOR, OntologyEntityKind.CONTROL, OntologyEntityKind.METRIC),
         ),
         ("Business & Domain Layer", (OntologyEntityKind.DOMAIN, OntologyEntityKind.SYSTEM)),
+        ("Application Interfaces & APIs", (OntologyEntityKind.INTERFACE,)),
         (
-            "Application Layer",
-            (OntologyEntityKind.CONTAINER, OntologyEntityKind.COMPONENT, OntologyEntityKind.INTERFACE),
+            "Application Containers & Components",
+            (OntologyEntityKind.CONTAINER, OntologyEntityKind.COMPONENT),
         ),
         ("Data & Technology Layer", (OntologyEntityKind.DATA_ASSET,)),
     ),

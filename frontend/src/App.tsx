@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ApiClient, ApiError } from "./api/client";
+import { ApiKeyHelp } from "./components/ApiKeyHelp";
 import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "./components/DiagramConfigPanel";
 import { DEFAULT_GUARDRAILS, GuardrailsPanel } from "./components/GuardrailsPanel";
 import { LangfuseDashboard } from "./components/LangfuseDashboard";
 import { PluginConfigForm } from "./components/PluginConfigForm";
 import { TemplatesStudio } from "./components/TemplatesStudio";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { UserPreferencesPanel } from "./components/UserPreferencesPanel";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectWorkspacePage } from "./pages/ProjectWorkspacePage";
 import type {
@@ -27,7 +29,7 @@ import {
   saveUiState,
 } from "./utils/session";
 
-type TopView = "projects" | "templates" | "observability" | "rbac";
+type TopView = "projects" | "templates" | "observability" | "rbac" | "preferences";
 
 const DEFAULT_CONFIG: ProjectConfig = {
   output_target: "calm",
@@ -70,6 +72,22 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
   const [newGuardrails, setNewGuardrails] = useState<LLMGuardrailsConfig>(DEFAULT_GUARDRAILS);
   const [newDiagramCfg, setNewDiagramCfg] = useState<DiagramStyleConfig>(DEFAULT_DIAGRAM_CONFIG);
   const [directoryUsers, setDirectoryUsers] = useState<UserRecord[]>([]);
+
+  useEffect(() => {
+    const prefs = user?.preferences;
+    if (!prefs) return;
+    document.documentElement.dataset.density = prefs.ui_density;
+    if (prefs.theme === "dark" || prefs.theme === "light") {
+      document.documentElement.dataset.theme = prefs.theme;
+    }
+    setNewTarget(prefs.default_output_target);
+    setNewFormat(prefs.default_output_format);
+    setNewDiagramCfg((prev) => ({
+      ...prev,
+      framework: prefs.default_diagram_framework,
+      visualizer_3d: prefs.default_visualizer_3d,
+    }));
+  }, [user?.preferences]);
 
   const api = useMemo(() => new ApiClient(apiBaseUrl, () => token), [apiBaseUrl, token]);
   const activeLlmDesc = useMemo(
@@ -208,6 +226,22 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                 Langfuse Dashboard
               </button>
             </li>
+            <li>
+              <button
+                type="button"
+                className={
+                  view === "preferences" && !activeProject
+                    ? "btn-compact"
+                    : "outline secondary btn-compact"
+                }
+                onClick={() => {
+                  setActiveProject(null);
+                  setView("preferences");
+                }}
+              >
+                Preferences
+              </button>
+            </li>
             {user.role === "admin" ? (
               <li>
                 <button
@@ -266,6 +300,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
             plugins={plugins}
             templates={templates}
             editable={editable}
+            userPreferences={user.preferences}
             onProjectUpdated={(updated) => {
               setActiveProject(updated);
               setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
@@ -283,6 +318,17 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
               setProjects((prev) => [created, ...prev]);
               setActiveProject(created);
               setView("projects");
+            }}
+          />
+        ) : view === "preferences" ? (
+          <UserPreferencesPanel
+            api={api}
+            user={user}
+            onUpdated={(updatedUser) => {
+              setUser(updatedUser);
+              if (token) {
+                saveSession({ access_token: token, user: updatedUser });
+              }
             }}
           />
         ) : view === "rbac" && user.role === "admin" ? (
@@ -341,7 +387,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
         ) : view === "observability" ? (
           <LangfuseDashboard api={api} />
         ) : (
-          <section className="onboarding-split">
+          <section className={editable ? "onboarding-split" : "onboarding-split-single"}>
             {editable ? (
               <article className="onboarding-form-card">
                 <header>
@@ -434,6 +480,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                           value={newLlmCfg}
                           onChange={setNewLlmCfg}
                         />
+                        <ApiKeyHelp provider={newLlm} />
                       </details>
                     ) : null}
 
@@ -477,13 +524,29 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                         {p.config.output_format.toUpperCase()} · LLM: {p.config.llm_provider}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className="btn-compact"
-                      onClick={() => setActiveProject(p)}
-                    >
-                      Open Workspace
-                    </button>
+                    <div className="row-gap">
+                      <button
+                        type="button"
+                        className="btn-compact"
+                        onClick={() => setActiveProject(p)}
+                      >
+                        Open Workspace
+                      </button>
+                      {user.role === "admin" ? (
+                        <button
+                          type="button"
+                          className="outline secondary btn-compact"
+                          aria-label={`Delete ${p.name}`}
+                          onClick={() => {
+                            void api.deleteProject(p.id).then(() => {
+                              setProjects((prev) => prev.filter((item) => item.id !== p.id));
+                            });
+                          }}
+                        >
+                          Delete
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                 ))
               )}

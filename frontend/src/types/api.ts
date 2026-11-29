@@ -1,11 +1,23 @@
 export type Role = "admin" | "architect" | "viewer";
 
+export interface UserPreferences {
+  theme: "light" | "dark";
+  ui_density: "comfortable" | "compact";
+  default_lens: ArchitectureLensId;
+  default_diagram_framework: DiagramFramework;
+  default_visualizer_3d: Visualizer3DEngine;
+  default_output_target: string;
+  default_output_format: "json" | "yaml";
+  show_chat_dock_by_default: boolean;
+}
+
 export interface UserRecord {
   id: string;
   email: string;
   full_name: string;
   role: Role;
   is_active: boolean;
+  preferences?: UserPreferences;
 }
 
 export interface TokenResponse {
@@ -358,6 +370,46 @@ export interface ServiceDomainSummary {
   internal_coupling_ratio: number;
 }
 
+export interface AlignmentDiagnosis {
+  subject: string;
+  diagnosis: "aligned_bounded_context" | "scattered_domain" | "overloaded_service" | "leaky_abstraction" | string;
+  severity: "info" | "warning" | "high" | string;
+  physical_folders: string[];
+  business_domains: string[];
+  evidence: string[];
+  recommendation: string;
+}
+
+export interface DualLensSummary {
+  tech_lens: {
+    topology_style: string;
+    top_level_folders: string[];
+    dominant_patterns: Record<string, number>;
+    anemic_models: string[];
+    god_objects: string[];
+    extracted_classes: number;
+  };
+  business_domain_lens: {
+    domains: Array<{
+      domain_name: string;
+      business_problem: string;
+      primary_actor: string;
+      core_nouns: string[];
+      physical_folders: string[];
+    }>;
+    ubiquitous_nouns: string[];
+  };
+  alignment_matrix: {
+    alignment_score: number;
+    aligned_count: number;
+    scattered_domains: number;
+    overloaded_services: number;
+    leaky_abstraction_count: number;
+    diagnostics: AlignmentDiagnosis[];
+    summary_notes: string[];
+  };
+}
+
 export interface DomainMapSummary {
   pipeline: string;
   total_files_scanned: number;
@@ -366,6 +418,7 @@ export interface DomainMapSummary {
   anchor_artifacts: string[];
   service_count: number;
   services: ServiceDomainSummary[];
+  dual_lens?: DualLensSummary;
 }
 
 export interface ApplicationSummary {

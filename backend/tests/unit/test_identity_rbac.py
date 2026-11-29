@@ -9,8 +9,8 @@ import pytest
 
 from archsynth.config import Settings
 from archsynth.container import AppContainer, build_container
-from archsynth.domain.errors import AuthenticationError, AuthorizationError
-from archsynth.domain.models import Role
+from archsynth.domain.errors import AuthenticationError, AuthorizationError, NotFoundError
+from archsynth.domain.models import Role, UserPreferences
 from archsynth.plugins.base import DirectoryIdentity, IdentityProviderPlugin, PluginCategory
 from archsynth.plugins.identity.ldap import LdapDirectoryAdapter, LdapDirectoryConfig
 from archsynth.plugins.identity.oidc import OidcDirectoryAdapter
@@ -189,3 +189,69 @@ def test_development_bootstrap_seeds_superuser_and_architect(tmp_path: Path) -> 
     assert su.role == Role.ADMIN
     assert arch.role == Role.ARCHITECT
     assert len(dev_container.auth.list_identity_providers()) == 3
+
+
+def test_project_soft_delete_restricted_to_superuser(container: AppContainer) -> None:
+    su = container.auth.register("su-del@test.io", "Super", "Password123!", Role.ADMIN)
+    arch = container.auth.register("arch-del@test.io", "Arch", "Password123!", Role.ARCHITECT)
+    viewer = container.auth.register("view-del@test.io", "Viewer", "Password123!", Role.VIEWER)
+
+    project = container.projects.create_project(arch, "Core Payments", "Owned by architect")
+
+    # Architect (even owner) and Viewer are forbidden from deleting projects
+    with pytest.raises(AuthorizationError):
+        container.projects.delete_project(arch, project.id)
+    with pytest.raises(AuthorizationError):
+        container.projects.delete_project(viewer, project.id)
+
+    # Super User can soft-delete the project
+    container.projects.delete_project(su, project.id)
+
+    # Soft-deleted project is hidden from normal list & get
+    assert all(p.id != project.id for p in container.projects.list_projects(su))
+    with pytest.raises(NotFoundError):
+        container.projects.get_project(su, project.id)
+
+    # Soft-deleted row is preserved in SQLite with deleted_at and deleted_by (never hard-deleted!)
+    preserved = container.repo.projects.get(project.id, include_deleted=True)
+    assert preserved is not None
+    assert preserved[0].deleted_at is not None
+    assert preserved[0].deleted_by == su.id
+
+    # Re-deleting an already soft-deleted project raises NotFoundError
+    with pytest.raises(NotFoundError):
+        container.projects.delete_project(su, project.id)
+
+
+def test_per_user_preferences_are_persisted_and_isolated_by_user(container: AppContainer) -> None:
+    alice = container.auth.register("alice-pref@test.io", "Alice", "Password123!", Role.ARCHITECT)
+    container.auth.register("bob-pref@test.io", "Bob", "Password123!", Role.VIEWER)
+
+    assert alice.preferences.default_lens == "solution_architect"
+    assert alice.preferences.theme == "light"
+
+    updated_alice = container.auth.update_preferences(
+        alice,
+        UserPreferences(
+            theme="dark",
+            ui_density="compact",
+            default_lens="security_architect",
+            default_diagram_framework="finos_calm",
+            default_visualizer_3d="mindwalk",
+            default_output_target="calm",
+            default_output_format="yaml",
+            show_chat_dock_by_default=False,
+        ),
+    )
+    assert updated_alice.preferences.theme == "dark"
+    assert updated_alice.preferences.default_lens == "security_architect"
+    assert updated_alice.preferences.show_chat_dock_by_default is False
+
+    # Re-authenticate to verify DB persistence across sessions and isolation from Bob
+    reloaded_alice, _ = container.auth.authenticate("alice-pref@test.io", "Password123!")
+    assert reloaded_alice.preferences.default_lens == "security_architect"
+    assert reloaded_alice.preferences.ui_density == "compact"
+
+    reloaded_bob, _ = container.auth.authenticate("bob-pref@test.io", "Password123!")
+    assert reloaded_bob.preferences.default_lens == "solution_architect"
+    assert reloaded_bob.preferences.theme == "light"

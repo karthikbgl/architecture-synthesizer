@@ -101,6 +101,8 @@ interface ArchitectureLensPanelProps {
   configuredTarget: string;
   configuredFormat: string;
   isSynthesizing: boolean;
+  editable?: boolean;
+  onGenerateSingle?: (lens: ArchitectureLensId) => Promise<void>;
   onGenerateAll: (
     target?: string,
     fmt?: string,
@@ -121,6 +123,8 @@ export const ArchitectureLensPanel: React.FC<ArchitectureLensPanelProps> = ({
   configuredTarget,
   configuredFormat,
   isSynthesizing,
+  editable = true,
+  onGenerateSingle,
   onGenerateAll,
 }) => {
   const activeProfile =
@@ -216,83 +220,97 @@ export const ArchitectureLensPanel: React.FC<ArchitectureLensPanelProps> = ({
         </div>
       </div>
 
-      {/* Information Read Channel Filters */}
-      <fieldset style={{ marginBottom: "0.9rem" }}>
-        <legend>Information Read Channels</legend>
-        <div className="row-gap">
-          {ALL_READ_CHANNELS.map((ch) => (
-            <label
-              key={ch.key}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.35rem",
-                marginBottom: 0,
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={selectedChannels.includes(ch.key)}
-                onChange={() => onToggleChannel(ch.key)}
-              />
-              {ch.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      {/* Information Read Channel Filters & Batch Controls (Editable Roles) */}
+      {editable ? (
+        <>
+          <fieldset style={{ marginBottom: "0.9rem" }}>
+            <legend>Information Read Channels</legend>
+            <div className="row-gap">
+              {ALL_READ_CHANNELS.map((ch) => (
+                <label
+                  key={ch.key}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.35rem",
+                    marginBottom: 0,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedChannels.includes(ch.key)}
+                    onChange={() => onToggleChannel(ch.key)}
+                  />
+                  {ch.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-      {/* Batch Generation Controls (Generates Across All 6 Personas at Once) */}
-      <div className="row-gap">
-        <button
-          type="button"
-          className="btn-compact"
-          aria-busy={isSynthesizing}
-          disabled={isSynthesizing}
-          onClick={() => void onGenerateAll(undefined, undefined, false, false)}
-        >
-          Generate All {ARCHITECTURE_LENSES.length} Personas
-        </button>
-        <button
-          type="button"
-          className="outline btn-compact"
-          disabled={isSynthesizing}
-          onClick={() => void onGenerateAll(undefined, undefined, true, false)}
-        >
-          Auto-Generate From How Info Was Read
-        </button>
-        <button
-          type="button"
-          className="outline btn-compact"
-          disabled={isSynthesizing}
-          onClick={() => void onGenerateAll(configuredTarget, configuredFormat, false, false)}
-        >
-          Run Configured ({configuredTarget.toUpperCase()} / {configuredFormat.toUpperCase()})
-        </button>
-        <button
-          type="button"
-          className="outline btn-compact"
-          disabled={isSynthesizing}
-          onClick={() => void onGenerateAll(undefined, undefined, false, true)}
-        >
-          Force Regenerate All
-        </button>
-        <button
-          type="button"
-          className="outline btn-compact"
-          disabled={isSynthesizing}
-          onClick={() => void onGenerateAll("calm", "yaml", false, false)}
-        >
-          Quick CALM YAML
-        </button>
-        <button
-          type="button"
-          className="outline btn-compact"
-          disabled={isSynthesizing}
-          onClick={() => void onGenerateAll("structurizr", "json", false, false)}
-        >
-          Quick Structurizr JSON
-        </button>
-      </div>
+          <div className="row-gap">
+            {onGenerateSingle ? (
+              <button
+                type="button"
+                className="btn-compact"
+                aria-busy={isSynthesizing}
+                disabled={isSynthesizing}
+                onClick={() => void onGenerateSingle(activeProfile.id)}
+              >
+                Generate {activeProfile.title}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={onGenerateSingle ? "outline btn-compact" : "btn-compact"}
+              aria-busy={isSynthesizing}
+              disabled={isSynthesizing}
+              onClick={() => void onGenerateAll(undefined, undefined, false, false)}
+            >
+              Generate All {ARCHITECTURE_LENSES.length} Personas
+            </button>
+            <button
+              type="button"
+              className="outline btn-compact"
+              disabled={isSynthesizing}
+              onClick={() => void onGenerateAll(undefined, undefined, true, false)}
+            >
+              Auto-Generate From How Info Was Read
+            </button>
+            <button
+              type="button"
+              className="outline btn-compact"
+              disabled={isSynthesizing}
+              onClick={() => void onGenerateAll(configuredTarget, configuredFormat, false, false)}
+            >
+              Run Configured ({configuredTarget.toUpperCase()} / {configuredFormat.toUpperCase()})
+            </button>
+            <button
+              type="button"
+              className="outline btn-compact"
+              disabled={isSynthesizing}
+              onClick={() => void onGenerateAll(undefined, undefined, false, true)}
+            >
+              Force Regenerate All
+            </button>
+            <button
+              type="button"
+              className="outline btn-compact"
+              disabled={isSynthesizing}
+              onClick={() => void onGenerateAll("calm", "yaml", false, false)}
+            >
+              Quick CALM YAML
+            </button>
+            <button
+              type="button"
+              className="outline btn-compact"
+              disabled={isSynthesizing}
+              onClick={() => void onGenerateAll("structurizr", "json", false, false)}
+            >
+              Quick Structurizr JSON
+            </button>
+          </div>
+        </>
+      ) : null}
     </article>
   );
 };

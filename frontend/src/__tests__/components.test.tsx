@@ -158,6 +158,56 @@ describe("PluginConfigForm & OutputPreview", () => {
                   internal_coupling_ratio: 0.9,
                 },
               ],
+              dual_lens: {
+                tech_lens: {
+                  topology_style: "layered_technical",
+                  top_level_folders: ["controllers", "services", "repositories"],
+                  dominant_patterns: { "Application / Business Logic": 2 },
+                  anemic_models: ["InvoiceDTO"],
+                  god_objects: [],
+                  extracted_classes: 4,
+                },
+                business_domain_lens: {
+                  domains: [
+                    {
+                      domain_name: "Billing Domain",
+                      business_problem: "Manages invoices.",
+                      primary_actor: "Finance Operator",
+                      core_nouns: ["Invoice"],
+                      physical_folders: ["controllers", "services", "repositories"],
+                    },
+                  ],
+                  ubiquitous_nouns: ["Invoice"],
+                },
+                alignment_matrix: {
+                  alignment_score: 0.5,
+                  aligned_count: 1,
+                  scattered_domains: 1,
+                  overloaded_services: 0,
+                  leaky_abstraction_count: 1,
+                  diagnostics: [
+                    {
+                      subject: "Billing Domain",
+                      diagnosis: "scattered_domain",
+                      severity: "warning",
+                      physical_folders: ["controllers", "services", "repositories"],
+                      business_domains: ["Billing Domain"],
+                      evidence: ["src/services/invoice_service.py"],
+                      recommendation: "Consolidate Billing Domain into a bounded context.",
+                    },
+                    {
+                      subject: "InvoiceService",
+                      diagnosis: "leaky_abstraction",
+                      severity: "high",
+                      physical_folders: ["services"],
+                      business_domains: [],
+                      evidence: ["src/services/invoice_service.py"],
+                      recommendation: "Remove direct FastAPI import from domain service.",
+                    },
+                  ],
+                  summary_notes: [],
+                },
+              },
             },
             module_summaries: [
               {

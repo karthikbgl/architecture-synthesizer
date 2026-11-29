@@ -733,6 +733,21 @@ describe("ArchSynth End-to-End UI Flow", () => {
         if (url.endsWith("/auth/login")) {
           return mockJson({ access_token: "jwt-su", token_type: "bearer", user: superUser });
         }
+        if (url.endsWith("/auth/me/preferences") && method === "PATCH") {
+          return mockJson({
+            ...superUser,
+            preferences: {
+              theme: "dark",
+              ui_density: "compact",
+              default_lens: "security_architect",
+              default_diagram_framework: "finos_calm",
+              default_visualizer_3d: "mindwalk",
+              default_output_target: "calm",
+              default_output_format: "yaml",
+              show_chat_dock_by_default: false,
+            },
+          });
+        }
         if (url.endsWith("/auth/me")) return mockJson(superUser);
         if (url.endsWith("/auth/users") && method === "GET") {
           return mockJson([superUser, architectUser]);
@@ -741,7 +756,29 @@ describe("ArchSynth End-to-End UI Flow", () => {
           return mockJson({ ...architectUser, role: "admin" });
         }
         if (url.endsWith("/plugins")) return mockJson({ sources: [], outputs: [], serializers: [], llm: [], ontology: [], eval: [], telemetry: [] });
-        if (url.endsWith("/projects")) return mockJson([]);
+        if (url.endsWith("/projects") && method === "GET") {
+          return mockJson([
+            {
+              id: "prj-del",
+              name: "Legacy Billing",
+              description: "To be soft deleted",
+              owner_id: "usr-arch",
+              config: {
+                output_target: "calm",
+                output_format: "json",
+                llm_provider: "mock",
+                llm_config: {},
+                ontology_engine: "native_graph",
+                ontology_config: {},
+                eval_engine: "native_eval",
+                eval_config: {},
+              },
+            },
+          ]);
+        }
+        if (url.endsWith("/projects/prj-del") && method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
         if (url.endsWith("/templates")) return mockJson([]);
         return mockJson({});
       })
@@ -756,9 +793,24 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getAllByRole("button", { name: "Sign In" })[1]);
 
     await waitFor(() => expect(screen.getByText("Super User")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Legacy Billing")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Delete Legacy Billing" }));
+    await waitFor(() => expect(screen.queryByText("Legacy Billing")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: /RBAC & Directory/i }));
     await waitFor(() => expect(screen.getByText("Enterprise Architect")).toBeInTheDocument());
     await user.selectOptions(screen.getByLabelText("Role for architect@archsynth.local"), "admin");
     await user.click(screen.getByRole("button", { name: "Refresh Users" }));
+    await user.click(screen.getByRole("button", { name: "Preferences" }));
+    await waitFor(() => expect(screen.getByLabelText("Default Architecture Persona")).toBeInTheDocument());
+    await user.selectOptions(screen.getByLabelText("Preferred Theme"), "dark");
+    await user.selectOptions(screen.getByLabelText("UI Density"), "compact");
+    await user.selectOptions(screen.getByLabelText("Default Architecture Persona"), "security_architect");
+    await user.selectOptions(screen.getByLabelText("Default Diagram Framework"), "finos_calm");
+    await user.selectOptions(screen.getByLabelText("Default 3D Visualizer"), "mindwalk");
+    await user.selectOptions(screen.getByLabelText("Default Output Target"), "c4");
+    await user.selectOptions(screen.getByLabelText("Default Format"), "yaml");
+    await user.click(screen.getByLabelText("Show Right Chat Assistant Dock by default"));
+    await user.click(screen.getByRole("button", { name: "Save Preferences" }));
+    await waitFor(() => expect(screen.getByText(/personal preferences have been saved/i)).toBeInTheDocument());
   });
 });
