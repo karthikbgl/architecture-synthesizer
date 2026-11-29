@@ -133,11 +133,14 @@ def test_ssrf_path_traversal_and_upload_hardening(
 
 def test_schemathesis_openapi_fuzzing(container: AppContainer) -> None:
     """Property-based OpenAPI fuzzing verifying zero 5xx crashes on public endpoints."""
-    schemathesis.experimental.OPEN_API_3_1.enable()
+    experimental = getattr(schemathesis, "experimental", None)
+    if experimental is not None and hasattr(experimental, "OPEN_API_3_1"):
+        experimental.OPEN_API_3_1.enable()
     app = create_app(container=container)
-    schema = schemathesis.from_asgi("/openapi.json", app)
+    from_asgi = getattr(schemathesis.openapi, "from_asgi", None) or schemathesis.from_asgi
+    schema = from_asgi("/openapi.json", app)
     for path in ("/health/live", "/health/ready", "/api/v1/plugins"):
         op = schema[path]["GET"]
         case = op.make_case()
-        response = case.call_asgi()
+        response = case.call()
         assert response.status_code < 500
