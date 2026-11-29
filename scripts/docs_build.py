@@ -38,6 +38,7 @@ SCHEMA_PATH = ARCHIFY_DIR / "schema" / "archify-ir.schema.json"
 VERSIONS_PATH = ARCHIFY_DIR / "versions.json"
 README_MD_PATH = REPO_ROOT / "README.md"
 README_HTML_PATH = REPO_ROOT / "readme.html"
+ARCHIFY_SVG_PATH = REPO_ROOT / "docs" / "archify-system-architecture.svg"
 
 
 def canonical_sha256(data: Any) -> str:
@@ -154,6 +155,168 @@ def render_mermaid_from_ir(ir: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _svg_trunc(text: str, limit: int) -> str:
+    cleaned = text.strip()
+    return cleaned if len(cleaned) <= limit else cleaned[: limit - 1].rstrip() + "…"
+
+
+def render_archify_svg_from_ir(ir: Dict[str, Any], digest: str) -> str:
+    """Compile a deterministic Archify-style layered SVG architecture diagram from verified IR."""
+    boundaries = sorted(ir["boundaries"], key=lambda b: b["layer"])
+    nodes_by_boundary: Dict[str, List[Dict[str, Any]]] = {}
+    for node in ir["nodes"]:
+        nodes_by_boundary.setdefault(node["boundary"], []).append(node)
+
+    width = 1220
+    pad_x = 32
+    header_h = 74
+    band_pad_x = 20
+    band_top_pad = 42
+    band_bottom_pad = 18
+    band_gap = 28
+    card_h = 84
+    card_gap = 54
+
+    node_pos: Dict[str, Tuple[float, float, float, float, str]] = {}
+    band_svg: List[str] = []
+    node_svg: List[str] = []
+
+    cursor_y = float(header_h + 18)
+    for b in boundaries:
+        bid = b["id"]
+        color = b.get("color", "#38bdf8")
+        items = nodes_by_boundary.get(bid, [])
+        if not items:
+            continue
+
+        count = len(items)
+        inner_w = width - (pad_x * 2) - (band_pad_x * 2)
+        card_w = min(350.0, (inner_w - card_gap * (count - 1)) / max(1, count))
+        row_w = count * card_w + max(0, count - 1) * card_gap
+        start_x = pad_x + band_pad_x + (inner_w - row_w) / 2.0
+
+        band_h = band_top_pad + card_h + band_bottom_pad
+        band_svg.append(
+            f'<g class="archify-boundary">'
+            f'<rect x="{pad_x}" y="{cursor_y:.1f}" width="{width - pad_x * 2}" height="{band_h:.1f}" '
+            f'rx="12" fill="{color}" fill-opacity="0.06" stroke="{color}" stroke-opacity="0.45" stroke-width="1.5"/>'
+            f'<rect x="{pad_x + 14}" y="{cursor_y + 10:.1f}" width="32" height="20" rx="6" '
+            f'fill="{color}" fill-opacity="0.22" stroke="{color}" stroke-opacity="0.65" stroke-width="1"/>'
+            f'<text x="{pad_x + 30}" y="{cursor_y + 24:.1f}" text-anchor="middle" '
+            f'font-size="11" font-weight="700" fill="{color}">L{b["layer"]}</text>'
+            f'<text x="{pad_x + 56}" y="{cursor_y + 24:.1f}" font-size="13" font-weight="700" '
+            f'fill="{color}">{html.escape(b["label"])}</text>'
+            f"</g>"
+        )
+
+        card_y = cursor_y + band_top_pad
+        for idx, node in enumerate(items):
+            cx = start_x + idx * (card_w + card_gap)
+            node_pos[node["id"]] = (cx, card_y, card_w, float(card_h), color)
+            kind_label = str(node.get("kind", "component")).upper()
+            ev_count = len(node.get("evidence", []))
+            title_chars = max(24, int((card_w - 92) / 7.2))
+            tech_chars = max(28, int((card_w - 30) / 6.2))
+            pill_w = max(56, len(kind_label) * 7 + 16)
+
+            node_svg.append(
+                f'<g class="archify-node">'
+                f'<rect x="{cx:.1f}" y="{card_y:.1f}" width="{card_w:.1f}" height="{card_h}" rx="10" '
+                f'fill="#0f172a" stroke="#334155" stroke-width="1.2"/>'
+                f'<rect x="{cx:.1f}" y="{card_y:.1f}" width="5" height="{card_h}" rx="2.5" fill="{color}"/>'
+                f'<rect x="{cx + card_w - pill_w - 10:.1f}" y="{card_y + 10:.1f}" width="{pill_w}" height="18" '
+                f'rx="9" fill="{color}" fill-opacity="0.16" stroke="{color}" stroke-opacity="0.55" stroke-width="1"/>'
+                f'<text x="{cx + card_w - pill_w / 2 - 10:.1f}" y="{card_y + 22.5:.1f}" text-anchor="middle" '
+                f'font-size="9.5" font-weight="700" fill="{color}">{html.escape(kind_label)}</text>'
+                f'<text x="{cx + 16:.1f}" y="{card_y + 26:.1f}" font-size="12.5" font-weight="700" '
+                f'fill="#f8fafc">{html.escape(_svg_trunc(node["label"], title_chars))}</text>'
+                f'<text x="{cx + 16:.1f}" y="{card_y + 47:.1f}" font-size="11" '
+                f'fill="#94a3b8">{html.escape(_svg_trunc(node.get("technology", ""), tech_chars))}</text>'
+                f'<text x="{cx + 16:.1f}" y="{card_y + 68:.1f}" font-size="10" font-weight="600" '
+                f'fill="#34d399">✓ {ev_count} verified source file{"s" if ev_count != 1 else ""}</text>'
+                f"</g>"
+            )
+
+        cursor_y += band_h + band_gap
+
+    total_h = int(cursor_y + 12)
+    edge_svg: List[str] = []
+    for idx, edge in enumerate(ir["edges"]):
+        src = node_pos.get(edge["from"])
+        dst = node_pos.get(edge["to"])
+        if not src or not dst:
+            continue
+        sx, sy, sw, sh, scol = src
+        dx, dy, dw, dh, _ = dst
+        if abs(sy - dy) < 10:
+            # Horizontal connector within same layer
+            x1 = sx + sw if dx > sx else sx
+            x2 = dx if dx > sx else dx + dw
+            y1 = sy + sh / 2.0
+            y2 = dy + dh / 2.0
+            mid_x = (x1 + x2) / 2.0
+            mid_y = y1 - 12.0
+            path_d = f"M {x1:.1f} {y1:.1f} Q {mid_x:.1f} {mid_y:.1f} {x2:.1f} {y2:.1f}"
+        else:
+            x1 = sx + sw / 2.0 + ((idx % 3) - 1) * 14.0
+            y1 = sy + sh if dy > sy else sy
+            x2 = dx + dw / 2.0 + ((idx % 3) - 1) * 10.0
+            y2 = dy if dy > sy else dy + dh
+            ctrl_y = (y1 + y2) / 2.0
+            mid_x = (x1 + x2) / 2.0
+            mid_y = ctrl_y
+            path_d = f"M {x1:.1f} {y1:.1f} C {x1:.1f} {ctrl_y:.1f} {x2:.1f} {ctrl_y:.1f} {x2:.1f} {y2:.1f}"
+
+        proto = _svg_trunc(str(edge.get("protocol", "")), 22)
+        edge_svg.append(
+            f'<path d="{path_d}" fill="none" stroke="{scol}" stroke-opacity="0.65" '
+            f'stroke-width="1.6" marker-end="url(#archify-arrow)"/>'
+        )
+        if proto:
+            pw = max(46, len(proto) * 6 + 14)
+            edge_svg.append(
+                f'<rect x="{mid_x - pw / 2:.1f}" y="{mid_y - 9:.1f}" width="{pw}" height="18" rx="9" '
+                f'fill="#0b1120" stroke="#334155" stroke-width="1"/>'
+                f'<text x="{mid_x:.1f}" y="{mid_y + 3.5:.1f}" text-anchor="middle" '
+                f'font-size="9.5" font-weight="600" fill="#cbd5e1">{html.escape(proto)}</text>'
+            )
+
+    return "\n".join(
+        [
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {total_h}" '
+            f'width="{width}" height="{total_h}" role="img" '
+            f'aria-label="ArchSynth System Architecture (Verified Archify IR)">',
+            "  <defs>",
+            '    <pattern id="archify-dots" width="24" height="24" patternUnits="userSpaceOnUse">',
+            '      <circle cx="2" cy="2" r="1" fill="#1e293b"/>',
+            "    </pattern>",
+            '    <marker id="archify-arrow" viewBox="0 0 10 10" refX="8" refY="5" '
+            'markerWidth="6" markerHeight="6" orient="auto-start-reverse">',
+            '      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#94a3b8"/>',
+            "    </marker>",
+            "  </defs>",
+            f'  <rect width="{width}" height="{total_h}" rx="16" fill="#0b1120"/>',
+            f'  <rect width="{width}" height="{total_h}" rx="16" fill="url(#archify-dots)"/>',
+            f'  <rect x="0.75" y="0.75" width="{width - 1.5}" height="{total_h - 1.5}" rx="16" '
+            f'fill="none" stroke="#1e293b" stroke-width="1.5"/>',
+            '  <g font-family="Inter, -apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif">',
+            f'    <text x="{pad_x}" y="34" font-size="18" font-weight="800" fill="#f8fafc">'
+            f"{html.escape(ir['project']['name'])} — System Architecture</text>",
+            f'    <text x="{pad_x}" y="54" font-size="11.5" fill="#94a3b8">'
+            f"Archify IR {html.escape(ir['version'])} · Verified Source-to-Architecture Blueprint · "
+            f"SHA-256 {digest[:16]}</text>",
+            f'    <line x1="{pad_x}" y1="{header_h}" x2="{width - pad_x}" y2="{header_h}" '
+            f'stroke="#1e293b" stroke-width="1"/>',
+            *[f"    {line}" for line in band_svg],
+            *[f"    {line}" for line in edge_svg],
+            *[f"    {line}" for line in node_svg],
+            "  </g>",
+            "</svg>",
+            "",
+        ]
+    )
+
+
 def render_readme_md(
     ir: Dict[str, Any],
     versions: Dict[str, Any],
@@ -163,7 +326,6 @@ def render_readme_md(
 ) -> str:
     """Compile deeply technical, Docs-as-Code README.md from verified IR + live runtime metadata."""
     total_plugins = sum(len(v) for v in plugins.values())
-    mermaid = render_mermaid_from_ir(ir)
 
     plugin_rows: List[str] = []
     for cat, items in plugins.items():
@@ -211,11 +373,9 @@ def render_readme_md(
 
 ## 1. System Architecture (Verified Archify IR)
 
-Every architectural node below is backed by real, CI-verified source file evidence in [`.archify/snapshots/{ir['version']}/architecture.json`](./.archify/snapshots/{ir['version']}/architecture.json).
+Every architectural node below is backed by real, CI-verified source file evidence in [`.archify/snapshots/{ir['version']}/architecture.json`](./.archify/snapshots/{ir['version']}/architecture.json) and rendered directly in Archify blueprint style (interactive explorer in [`readme.html`](./readme.html)).
 
-```mermaid
-{mermaid}
-```
+![{ir['project']['name']} System Architecture (Verified Archify IR)](./docs/archify-system-architecture.svg)
 
 ### Component-to-Code Evidence Matrix
 
@@ -252,10 +412,32 @@ Instead of brittle source-to-target translation ($M \\times N$), all 7 input con
 - **pgvector Overlay**: Run `docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up` to launch PostgreSQL with `pgvector/pgvector:pg16` and default projects to `nvidia_auto_ontology` + `nvidia_auto_ontology_eval`.
 
 ### NVIDIA `auto-ontology-eval` Integration (`nvidia_auto_ontology_eval`)
-Aligned directly with `NVIDIA/auto-ontology-eval` (`ontology_sql_eval`) across all three evaluation workflows:
+Aligned directly with `NVIDIA/auto-ontology-eval` (`ontology_sql_eval`) across all four evaluation workflows:
 - **Dual-Arm Comparative Benchmark** (`POST /api/v1/projects/{{id}}/eval/dual-arm`, `archsynth eval benchmark`): Compares a **Control Arm** (raw ungrounded source/schema text) against a **Treatment Arm** (ontology-grounded certified context) and reports exact accuracy & score delta.
 - **Retrieval Benchmark** (`POST /api/v1/projects/{{id}}/eval/retrieval`, `archsynth eval retrieval`): Measures `Precision@K`, `Recall@K`, and `MRR`.
 - **Standalone Judge / Re-Scorer** (`POST /api/v1/projects/{{id}}/eval/judge`, `archsynth eval judge-csv <file.csv>`): Deterministic execution/token-F1 + optional LLM judge scoring CSV/JSON evaluation outputs with zero database dependency.
+- **Skill Pack Benchmark** (`evaluate_skill_pack`): Measures Precision, Recall, F1, and F1 lift of detected patterns, adapters, and domains with vs. without declarative Skill Packs enabled.
+
+### Dual-Lens Map-Reduce, Declarative Skill Packs & C4 Parallel Split
+- **Two-Stage Map-Reduce Pipeline** (`backend/src/archsynth/utils/map_reduce_pipeline.py`): Filters noise (`tests/`, `utils/`, `migrations/`), strips Python/TS/Go/Java function bodies into AST interface stubs (`extract_interfaces.py`), clusters microservices/domains by deployment markers & coupling (`domain_clustering.py`), and runs Stage-1 per-service JSON summarization before Stage-2 system synthesis.
+- **Declarative Skill Registry** (`PluginCategory.SKILLS`, `backend/src/archsynth/skills/`): Four built-in YAML-frontmatter Markdown skill packs (`tech-stack-runtime`, `business-domain-ddd`, `adapter-and-integration-patterns`, `system-design-patterns`) plus custom `.archsynth/skills/*.md` overrides and `entry_points` (`archsynth.skills`). Uses **Stage-0 deterministic triggering** (zero LLM tokens when unmatched) and strict `file[:line]` provenance grounding that discards ungrounded claims.
+- **3-Pass Dual-Lens Analyzer & Alignment Matrix** (`backend/src/archsynth/utils/dual_lens_analyzer.py`):
+  1. **Pass 1 (Technical Lens)**: Classifies directory topology (`layered_technical`, `hexagonal_clean`, `vertical_slice_domain`, `microservices`) and detects Repository/Event/GoF patterns, Anemic DTOs, God Objects, and Leaky Abstractions.
+  2. **Pass 2 (Business Domain Lens)**: Strips technical suffixes (`Service`, `Controller`, `Repository`, `DTO`, etc.) to cluster folder-agnostic Business Domains.
+  3. **Pass 3 (Cross-Lens Reconciliation)**: Produces an **Alignment Matrix** diagnosing *Aligned Bounded Contexts*, *Scattered Domains*, *Overloaded Services*, and *Leaky Abstractions* in the UI.
+- **C4 Parallel-Column Split & Persona-Scoped Architecture Lens UI**: Renders **APIs & Interfaces | Containers & Services | Components & Modules** side-by-side in parallel columns (between System Context above and Data Stores & Controls below), deduplicates runs to 1 latest view per Architect Persona (`6/6`), and supports on-demand single-persona generation and a collapsible right chat dock.
+
+### Pluggable 4-Gate Guardrails Adapter Architecture (`PluginCategory.GUARDRAILS`)
+Every project selects a pluggable guardrail adapter — **Native 4-Gate Guardrails** (`native_guardrails`), **NVIDIA NeMo Guardrails** (`nemo_guardrails`), **Meta Llama Guard** (`llama_guard`), or any **BYO adapter** (`entry_points` `"archsynth.guardrails"`) — enforcing four defense-in-depth gates:
+1. **Gate 1 — Ingestion** (`source_service.py`): PII & secret redaction, malicious payload stripping (`<script>`, hidden instruction comments, zero-width obfuscation), and RBAC metadata tagging.
+2. **Gate 2 — Input** (`conversation_service.py`): Prompt injection / jailbreak detection, architecture scope & blocked-topic checks, and user RBAC filter context (short-circuiting with a safe refusal before retrieval).
+3. **Gate 3 — Context**: User RBAC filtering on retrieved ontology chunks, confidence threshold filtering, indirect prompt-injection sanitization, `<untrusted_context>` delimiter isolation, and context token/char caps.
+4. **Gate 4 — Output**: Grounding/hallucination checks, provenance citation enforcement, output PII/policy filtering, and safe fallback on failure.
+
+### Enterprise Directory RBAC (`PluginCategory.IDENTITY`), Soft-Delete & User Preferences
+- **Super User (`admin`) vs. Architect vs. Viewer**: Pluggable identity adapters (**Local**, **LDAP / Active Directory**, **OIDC / Entra ID / Okta**, or BYO via `entry_points` `"archsynth.identity"`) with Just-In-Time (JIT) user provisioning and automatic group-to-RBAC role sync on every login (`GET /api/v1/auth/providers`, `POST /api/v1/auth/login`).
+- **Super-User-Only Soft Delete**: Project deletion (`DELETE /api/v1/projects/{{id}}`) is restricted strictly to **Super Users (`admin`)** and performs a non-destructive soft delete (`deleted_at`, `deleted_by`, `project.soft_delete` audit event).
+- **Per-User Preferences** (`GET/PATCH /api/v1/auth/me/preferences`): Every user persists their own theme, UI density (`comfortable` / `compact`), default Architecture Persona, diagram framework, 3D visualizer (`Orbis` / `Mindwalk`), output target/format, and chat dock visibility.
 
 ---
 
@@ -1269,12 +1451,15 @@ def main() -> int:
             entry["adrCount"] = len(ir["adrs"])
 
     plugins, endpoints = introspect_runtime()
+    rendered_svg = render_archify_svg_from_ir(ir, digest)
     rendered_md = render_readme_md(ir, versions, digest, plugins, endpoints)
     rendered_html = render_readme_html(ir, versions, digest, plugins, endpoints)
     rendered_versions = json.dumps(versions, indent=2) + "\n"
 
     if args.check:
         stale: List[str] = []
+        if not ARCHIFY_SVG_PATH.exists() or ARCHIFY_SVG_PATH.read_text(encoding="utf-8") != rendered_svg:
+            stale.append("docs/archify-system-architecture.svg")
         if not README_MD_PATH.exists() or README_MD_PATH.read_text(encoding="utf-8") != rendered_md:
             stale.append("README.md")
         if not README_HTML_PATH.exists() or README_HTML_PATH.read_text(encoding="utf-8") != rendered_html:
@@ -1287,10 +1472,15 @@ def main() -> int:
         print(f"Docs-as-Code OK ({latest_ver}, sha256={digest[:16]})")
         return 0
 
+    ARCHIFY_SVG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ARCHIFY_SVG_PATH.write_text(rendered_svg, encoding="utf-8")
     VERSIONS_PATH.write_text(rendered_versions, encoding="utf-8")
     README_MD_PATH.write_text(rendered_md, encoding="utf-8")
     README_HTML_PATH.write_text(rendered_html, encoding="utf-8")
-    print(f"Generated README.md and readme.html from Archify IR {latest_ver} (sha256={digest[:16]})")
+    print(
+        f"Generated docs/archify-system-architecture.svg, README.md, and readme.html "
+        f"from Archify IR {latest_ver} (sha256={digest[:16]})"
+    )
     return 0
 
 

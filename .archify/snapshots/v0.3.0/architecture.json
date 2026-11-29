@@ -11,7 +11,7 @@
   "boundaries": [
     { "id": "access", "label": "Access Surfaces & Auth Perimeter", "layer": 0, "color": "#38bdf8" },
     { "id": "services", "label": "Modular Single-Responsibility Services & Security Core", "layer": 1, "color": "#818cf8" },
-    { "id": "plugins", "label": "Plug-and-Play Pipeline (26 Built-in Plugins + Entry Points)", "layer": 2, "color": "#34d399" },
+    { "id": "plugins", "label": "Plug-and-Play Pipeline (40 Built-in Plugins + Entry Points)", "layer": 2, "color": "#34d399" },
     { "id": "ontology_eval", "label": "Semantic Ontology, NVIDIA Eval & Langfuse Monitoring", "layer": 3, "color": "#fbbf24" },
     { "id": "persistence_outputs", "label": "Domain Repositories & Validated Output Standards", "layer": 4, "color": "#f472b6" }
   ],

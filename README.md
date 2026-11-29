@@ -3,7 +3,7 @@
 
 # ArchSynth (read-from-source)
 
-> **Architecture Version:** `v0.3.0` · **Archify IR Schema:** `1.0.0` · **Snapshot SHA-256:** `3e40d72cccdd6c79` · **Interactive Portal:** Open [`readme.html`](./readme.html) in any browser
+> **Architecture Version:** `v0.3.0` · **Archify IR Schema:** `1.0.0` · **Snapshot SHA-256:** `e8ebfb44b07971e9` · **Interactive Portal:** Open [`readme.html`](./readme.html) in any browser
 
 Ontology-driven, technology-agnostic, plug-and-play architecture synthesis platform transforming Conversational UI/CLI, Wikis/Docs/Diagrams, and Source Code into schema-validated C4, Structurizr, FINOS CALM, and JSON-LD specifications with LangGraph/LangChain project templates, Langfuse observability, and NVIDIA auto-ontology & auto-ontology-eval integration.
 
@@ -11,55 +11,9 @@ Ontology-driven, technology-agnostic, plug-and-play architecture synthesis platf
 
 ## 1. System Architecture (Verified Archify IR)
 
-Every architectural node below is backed by real, CI-verified source file evidence in [`.archify/snapshots/v0.3.0/architecture.json`](./.archify/snapshots/v0.3.0/architecture.json).
+Every architectural node below is backed by real, CI-verified source file evidence in [`.archify/snapshots/v0.3.0/architecture.json`](./.archify/snapshots/v0.3.0/architecture.json) and rendered directly in Archify blueprint style (interactive explorer in [`readme.html`](./readme.html)).
 
-```mermaid
-flowchart TB
-    subgraph access["Access Surfaces & Auth Perimeter"]
-        direction LR
-        react_ui["React UI · Templates Studio · Langfuse Dashboard"]
-        fastapi_gateway["FastAPI v1 REST API & Security Middleware"]
-        typer_cli["Modular archsynth CLI"]
-    end
-    subgraph services["Modular Single-Responsibility Services & Security Core"]
-        direction LR
-        workflow_services["Workflow & Template Services (Project · Template · Source · Synthesis)"]
-        platform_services["Platform Services (Auth · Secret · Audit · Telemetry · PluginCatalog)"]
-        dry_utils["Centralized Security & DRY Utils"]
-    end
-    subgraph plugins["Plug-and-Play Pipeline (26 Built-in Plugins + Entry Points)"]
-        direction LR
-        source_connectors["7 Source Connectors & Static Analyzers"]
-        plugin_registry["Plugin Registry + LangGraph / LangChain Engines"]
-        llm_providers["5 Configurable LLM Providers"]
-    end
-    subgraph ontology_eval["Semantic Ontology, NVIDIA Eval & Langfuse Monitoring"]
-        direction LR
-        ontology_engine["Semantic Ontology + NVIDIA Auto Ontology"]
-        eval_engine["NVIDIA auto-ontology-eval Suite"]
-        langfuse_monitor["Langfuse Monitoring Sink"]
-    end
-    subgraph persistence_outputs["Domain Repositories & Validated Output Standards"]
-        direction LR
-        sql_storage["8 Domain SQL Repositories (SQLite / PostgreSQL + pgvector)"]
-        output_renderers["C4 · Structurizr · FINOS CALM · JSON-LD Renderers"]
-    end
-    react_ui -->|"HTTPS / JSON"| fastapi_gateway
-    typer_cli -->|"HTTPS / JSON"| fastapi_gateway
-    typer_cli -->|"In-Process Python"| workflow_services
-    fastapi_gateway -->|"FastAPI DI"| platform_services
-    fastapi_gateway -->|"FastAPI DI"| workflow_services
-    workflow_services -->|"Service API"| platform_services
-    platform_services -->|"Python API"| dry_utils
-    platform_services -->|"Registry Lookup"| plugin_registry
-    workflow_services -->|"SourcePlugin ABC"| source_connectors
-    source_connectors -->|"Domain DTO"| ontology_engine
-    llm_providers -->|"LLMProviderPlugin"| ontology_engine
-    ontology_engine -->|"OntologyEvalPlugin"| eval_engine
-    eval_engine -->|"Langfuse Ingestion"| langfuse_monitor
-    workflow_services -->|"Domain Repositories"| sql_storage
-    ontology_engine -->|"OutputFormatterPlugin"| output_renderers
-```
+![ArchSynth (read-from-source) System Architecture (Verified Archify IR)](./docs/archify-system-architecture.svg)
 
 ### Component-to-Code Evidence Matrix
 
@@ -148,10 +102,32 @@ Instead of brittle source-to-target translation ($M \times N$), all 7 input conn
 - **pgvector Overlay**: Run `docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up` to launch PostgreSQL with `pgvector/pgvector:pg16` and default projects to `nvidia_auto_ontology` + `nvidia_auto_ontology_eval`.
 
 ### NVIDIA `auto-ontology-eval` Integration (`nvidia_auto_ontology_eval`)
-Aligned directly with `NVIDIA/auto-ontology-eval` (`ontology_sql_eval`) across all three evaluation workflows:
+Aligned directly with `NVIDIA/auto-ontology-eval` (`ontology_sql_eval`) across all four evaluation workflows:
 - **Dual-Arm Comparative Benchmark** (`POST /api/v1/projects/{id}/eval/dual-arm`, `archsynth eval benchmark`): Compares a **Control Arm** (raw ungrounded source/schema text) against a **Treatment Arm** (ontology-grounded certified context) and reports exact accuracy & score delta.
 - **Retrieval Benchmark** (`POST /api/v1/projects/{id}/eval/retrieval`, `archsynth eval retrieval`): Measures `Precision@K`, `Recall@K`, and `MRR`.
 - **Standalone Judge / Re-Scorer** (`POST /api/v1/projects/{id}/eval/judge`, `archsynth eval judge-csv <file.csv>`): Deterministic execution/token-F1 + optional LLM judge scoring CSV/JSON evaluation outputs with zero database dependency.
+- **Skill Pack Benchmark** (`evaluate_skill_pack`): Measures Precision, Recall, F1, and F1 lift of detected patterns, adapters, and domains with vs. without declarative Skill Packs enabled.
+
+### Dual-Lens Map-Reduce, Declarative Skill Packs & C4 Parallel Split
+- **Two-Stage Map-Reduce Pipeline** (`backend/src/archsynth/utils/map_reduce_pipeline.py`): Filters noise (`tests/`, `utils/`, `migrations/`), strips Python/TS/Go/Java function bodies into AST interface stubs (`extract_interfaces.py`), clusters microservices/domains by deployment markers & coupling (`domain_clustering.py`), and runs Stage-1 per-service JSON summarization before Stage-2 system synthesis.
+- **Declarative Skill Registry** (`PluginCategory.SKILLS`, `backend/src/archsynth/skills/`): Four built-in YAML-frontmatter Markdown skill packs (`tech-stack-runtime`, `business-domain-ddd`, `adapter-and-integration-patterns`, `system-design-patterns`) plus custom `.archsynth/skills/*.md` overrides and `entry_points` (`archsynth.skills`). Uses **Stage-0 deterministic triggering** (zero LLM tokens when unmatched) and strict `file[:line]` provenance grounding that discards ungrounded claims.
+- **3-Pass Dual-Lens Analyzer & Alignment Matrix** (`backend/src/archsynth/utils/dual_lens_analyzer.py`):
+  1. **Pass 1 (Technical Lens)**: Classifies directory topology (`layered_technical`, `hexagonal_clean`, `vertical_slice_domain`, `microservices`) and detects Repository/Event/GoF patterns, Anemic DTOs, God Objects, and Leaky Abstractions.
+  2. **Pass 2 (Business Domain Lens)**: Strips technical suffixes (`Service`, `Controller`, `Repository`, `DTO`, etc.) to cluster folder-agnostic Business Domains.
+  3. **Pass 3 (Cross-Lens Reconciliation)**: Produces an **Alignment Matrix** diagnosing *Aligned Bounded Contexts*, *Scattered Domains*, *Overloaded Services*, and *Leaky Abstractions* in the UI.
+- **C4 Parallel-Column Split & Persona-Scoped Architecture Lens UI**: Renders **APIs & Interfaces | Containers & Services | Components & Modules** side-by-side in parallel columns (between System Context above and Data Stores & Controls below), deduplicates runs to 1 latest view per Architect Persona (`6/6`), and supports on-demand single-persona generation and a collapsible right chat dock.
+
+### Pluggable 4-Gate Guardrails Adapter Architecture (`PluginCategory.GUARDRAILS`)
+Every project selects a pluggable guardrail adapter — **Native 4-Gate Guardrails** (`native_guardrails`), **NVIDIA NeMo Guardrails** (`nemo_guardrails`), **Meta Llama Guard** (`llama_guard`), or any **BYO adapter** (`entry_points` `"archsynth.guardrails"`) — enforcing four defense-in-depth gates:
+1. **Gate 1 — Ingestion** (`source_service.py`): PII & secret redaction, malicious payload stripping (`<script>`, hidden instruction comments, zero-width obfuscation), and RBAC metadata tagging.
+2. **Gate 2 — Input** (`conversation_service.py`): Prompt injection / jailbreak detection, architecture scope & blocked-topic checks, and user RBAC filter context (short-circuiting with a safe refusal before retrieval).
+3. **Gate 3 — Context**: User RBAC filtering on retrieved ontology chunks, confidence threshold filtering, indirect prompt-injection sanitization, `<untrusted_context>` delimiter isolation, and context token/char caps.
+4. **Gate 4 — Output**: Grounding/hallucination checks, provenance citation enforcement, output PII/policy filtering, and safe fallback on failure.
+
+### Enterprise Directory RBAC (`PluginCategory.IDENTITY`), Soft-Delete & User Preferences
+- **Super User (`admin`) vs. Architect vs. Viewer**: Pluggable identity adapters (**Local**, **LDAP / Active Directory**, **OIDC / Entra ID / Okta**, or BYO via `entry_points` `"archsynth.identity"`) with Just-In-Time (JIT) user provisioning and automatic group-to-RBAC role sync on every login (`GET /api/v1/auth/providers`, `POST /api/v1/auth/login`).
+- **Super-User-Only Soft Delete**: Project deletion (`DELETE /api/v1/projects/{id}`) is restricted strictly to **Super Users (`admin`)** and performs a non-destructive soft delete (`deleted_at`, `deleted_by`, `project.soft_delete` audit event).
+- **Per-User Preferences** (`GET/PATCH /api/v1/auth/me/preferences`): Every user persists their own theme, UI density (`comfortable` / `compact`), default Architecture Persona, diagram framework, 3D visualizer (`Orbis` / `Mindwalk`), output target/format, and chat dock visibility.
 
 ---
 
@@ -321,7 +297,7 @@ This repository uses an **Archify-compatible Docs-as-Code** workflow so architec
 | :--- | :--- | :--- | :--- | :--- |
 | `v0.1.0` | 2026-11-26 | `.archify/snapshots/v0.1.0/architecture.json` | `43f46bb9be57f1e007898ef41450206716455290d984c04b698967c225a2b202` | Initial release: 22 plug-and-play plugins, 5-stage Semantic Architecture Ontology, NVIDIA auto-ontology & auto-ontology-eval modules, C4/Structurizr/CALM/JSON-LD outputs, JWT+RBAC FastAPI API, full Typer CLI, schema-driven React UI, and shift-left security gates (>=90% coverage). |
 | `v0.2.0` | 2026-11-26 | `.archify/snapshots/v0.2.0/architecture.json` | `b4fd34301e2450f2f0c5eb95e58c60a0134463bae0d5ed8da70e3420ff994399` | Modular backend refactoring: decomposed into 12 dedicated single-responsibility services (added SecretService, PluginCatalogService, AuditService, HealthService, SourceService, UploadService, ConversationService), 6 domain SQLAlchemy repositories, isolated API middleware/exception modules, and 8 CLI command modules. |
-| `v0.3.0` | 2026-11-26 | `.archify/snapshots/v0.3.0/architecture.json` | `3e40d72cccdd6c798a4dad94ca68f18f804be8ef8535f43fb33bb8c74b3da9f3` | Added Langfuse LLM observability (Ingestion API sink, docker-compose.langfuse.yml, built-in React Langfuse Dashboard), LangGraph/LangChain reusable Project Templates with one-click project spin-off, and full schema-driven LLM/Ontology/Telemetry configuration UI. |
+| `v0.3.0` | 2026-11-26 | `.archify/snapshots/v0.3.0/architecture.json` | `e8ebfb44b07971e95868e88fcf40c1b2c0c25f6d304c6b2b1777eaf46b9a5a68` | Added Langfuse LLM observability (Ingestion API sink, docker-compose.langfuse.yml, built-in React Langfuse Dashboard), LangGraph/LangChain reusable Project Templates with one-click project spin-off, and full schema-driven LLM/Ontology/Telemetry configuration UI. |
 
 ---
 
