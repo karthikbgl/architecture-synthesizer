@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import typer
 
+from archsynth.api.schemas import TokenResponse
 from archsynth.cli.context import emit, get_cli_context
 from archsynth.domain.models import Role
 
@@ -47,4 +48,4 @@ def auth_login(
         emit(res)
         return
     user, token = cli.container.auth.authenticate(email, password)
-    emit({"access_token": token, "token_type": "bearer", "user": user.model_dump(mode="json")})
+    emit(TokenResponse(access_token=token, user=user).model_dump(mode="json"))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
@@ -25,9 +26,13 @@ class LoginRequest(BaseModel):
     provider_config: Dict[str, Any] = Field(default_factory=dict)
 
 
+class AuthScheme(str, Enum):
+    BEARER = "bearer"
+
+
 class TokenResponse(BaseModel):
     access_token: str
-    token_type: str = "bearer"  # noqa: S105  # nosec B105
+    token_type: AuthScheme = AuthScheme.BEARER
     user: UserRecord
 
 
