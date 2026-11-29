@@ -441,7 +441,7 @@ def test_classify_architecture_lenses_static_and_llm() -> None:
         insights = build_lens_insights(ont, ARCHITECTURE_LENSES[lid])
         assert len(insights) >= 2
 
-    # Exercise LLM refinement + entity semantic tier classification
+    # Exercise LLM refinement + entity semantic tier + domain/sub-domain estimation
     class FakeLLM:
         name = "openai"
 
@@ -449,6 +449,12 @@ def test_classify_architecture_lenses_static_and_llm() -> None:
             return (
                 '```json\n{"lenses": [{"lens_id": "database_architect", "applicable": true, '
                 '"priority": "primary", "rationale": "Relational PostgreSQL schema detected"}], '
+                '"domain_estimates": [{"domain_name": "FastAPI backend", '
+                '"sub_domains": ["Document Ingestion", "Auth"], '
+                '"services": ["Document Service"], "microservices": ["doc-api"], '
+                '"baits_domain": "Application", '
+                '"architectural_style": "Hexagonal API Service", '
+                '"rationale": "Owns REST routes and persistence"}], '
                 '"entity_tiers": {"cont-fe": "Frontend UI", "cont-be": "Domain Service"}}\n```'
             )
 
@@ -456,6 +462,10 @@ def test_classify_architecture_lenses_static_and_llm() -> None:
     assert llm_report["classified_by"] == "llm:openai"
     assert llm_report["entity_tiers"]["cont-fe"] == "Frontend UI"
     assert ont.entity_map()["cont-be"].attributes["semantic_tier"] == "Domain Service"
+    assert llm_report["domain_estimates"][0]["sub_domains"] == ["Document Ingestion", "Auth"]
+    assert llm_report["domain_estimates"][0]["services"] == ["Document Service"]
+    assert llm_report["domain_estimates"][0]["microservices"] == ["doc-api"]
+    assert ont.entity_map()["cont-be"].attributes["llm_domain_estimate"]["baits_domain"] == "Application"
 
     # Exercise resilient fallback when LLM returns malformed output
     class BrokenLLM:

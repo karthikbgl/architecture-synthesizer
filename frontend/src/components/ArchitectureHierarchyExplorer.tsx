@@ -33,8 +33,8 @@ const KIND_ORDER: Record<string, number> = {
 
 const KIND_LABELS: Record<string, string> = {
   system: "Systems",
-  domain: "Domains",
-  container: "Containers & Services",
+  domain: "Domains & Sub-Domains",
+  container: "Services & Microservices",
   interface: "APIs & Interfaces",
   component: "Components & Modules",
   data_asset: "Data Stores",

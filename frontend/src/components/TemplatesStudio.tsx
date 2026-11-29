@@ -24,6 +24,7 @@ interface TemplatesStudioProps {
   plugins: PluginCatalog;
   templates: ProjectTemplateRecord[];
   editable: boolean;
+  canAuthor?: boolean;
   onTemplatesChange: (next: ProjectTemplateRecord[]) => void;
   onProjectSpunOff: (project: ProjectRecord) => void;
 }
@@ -33,6 +34,7 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
   plugins,
   templates,
   editable,
+  canAuthor = editable,
   onTemplatesChange,
   onProjectSpunOff,
 }) => {
@@ -120,7 +122,7 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
                   Journey: {tpl.workflow_nodes.map((n) => n.id).join(" → ")}
                 </small>
               </div>
-              {editable && !tpl.is_builtin ? (
+              {canAuthor && !tpl.is_builtin ? (
                 <button
                   type="button"
                   className="outline secondary btn-compact"
@@ -151,10 +153,10 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
         ))}
       </article>
 
-      {editable ? (
+      {canAuthor ? (
         <article>
           <header>
-            <h3 style={{ marginBottom: 0 }}>Create Custom LangGraph / LangChain Template</h3>
+            <h3 style={{ marginBottom: 0 }}>Create Custom Template (Super Admin)</h3>
           </header>
           <form onSubmit={(e) => void handleCreateTemplate(e)}>
             <div className="grid">

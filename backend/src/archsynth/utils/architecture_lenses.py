@@ -722,6 +722,90 @@ def _deterministic_lens_scores(ontology: ArchitectureOntology) -> List[Dict[str,
     ]
 
 
+def _extract_parsed_domains(ontology: ArchitectureOntology) -> List[Dict[str, Any]]:
+    """Collect discovered domains, sub-domains, services & microservices for static + LLM estimation."""
+    domains: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    domain_map = ontology.metadata.get("domain_map") or {}
+    if isinstance(domain_map, dict):
+        for svc in domain_map.get("services", []) or []:
+            if not isinstance(svc, dict):
+                continue
+            name = str(svc.get("service_name") or svc.get("boundary_path") or "").strip()
+            if not name or name.lower() in seen:
+                continue
+            seen.add(name.lower())
+            role = str(svc.get("architectural_role") or "Service")
+            is_micro = any(k in role.lower() for k in ("micro", "worker", "api", "service", "frontend"))
+            domains.append(
+                {
+                    "domain_name": name,
+                    "sub_domains": [str(c) for c in (svc.get("capabilities") or [])[:6]],
+                    "services": [name],
+                    "microservices": [name] if is_micro else [],
+                    "baits_domain": "Application",
+                    "architectural_style": role,
+                    "source": "static",
+                }
+            )
+    for ent in ontology.entities:
+        if ent.kind not in {OntologyEntityKind.DOMAIN, OntologyEntityKind.CONTAINER}:
+            continue
+        if ent.name.lower() in seen:
+            continue
+        seen.add(ent.name.lower())
+        children = [c for c in ontology.entities if c.parent_id == ent.id]
+        sub_domains = [c.name for c in children if c.kind == OntologyEntityKind.COMPONENT][:8]
+        svc_children = [c.name for c in children if c.kind == OntologyEntityKind.CONTAINER][:8]
+        is_container = ent.kind == OntologyEntityKind.CONTAINER
+        domains.append(
+            {
+                "domain_name": ent.name,
+                "sub_domains": sub_domains,
+                "services": svc_children or ([ent.name] if is_container else []),
+                "microservices": [ent.name] if is_container else svc_children,
+                "baits_domain": "Business" if ent.kind == OntologyEntityKind.DOMAIN else "Application",
+                "architectural_style": ent.technology or ent.kind.value,
+                "source": "static",
+            }
+        )
+    return domains[:20]
+
+
+def _apply_llm_domain_estimates(
+    parsed: Dict[str, Any],
+    fallback_domains: List[Dict[str, Any]],
+    ontology: ArchitectureOntology,
+    provider_name: str,
+) -> List[Dict[str, Any]]:
+    raw_estimates = parsed.get("domain_estimates")
+    if not isinstance(raw_estimates, list) or not raw_estimates:
+        return fallback_domains
+    refined: List[Dict[str, Any]] = []
+    by_name = {e.name.lower(): e for e in ontology.entities}
+    for item in raw_estimates[:20]:
+        if not isinstance(item, dict) or not item.get("domain_name"):
+            continue
+        dname = str(item["domain_name"]).strip()
+        baits = str(item.get("baits_domain") or "Application")
+        if baits not in BAITS_DOMAINS:
+            baits = "Application"
+        entry: Dict[str, Any] = {
+            "domain_name": dname,
+            "sub_domains": [str(s) for s in (item.get("sub_domains") or [])[:10]],
+            "services": [str(s) for s in (item.get("services") or [])[:10]],
+            "microservices": [str(s) for s in (item.get("microservices") or [])[:10]],
+            "baits_domain": baits,
+            "architectural_style": str(item.get("architectural_style") or "Modular Service")[:80],
+            "rationale": str(item.get("rationale") or "")[:180],
+            "source": f"llm:{provider_name}",
+        }
+        refined.append(entry)
+        if dname.lower() in by_name:
+            by_name[dname.lower()].attributes["llm_domain_estimate"] = entry
+    return refined or fallback_domains
+
+
 def _apply_llm_lens_classification(
     parsed: Dict[str, Any],
     lenses: List[Dict[str, Any]],
@@ -757,42 +841,59 @@ def classify_architecture_lenses(
     llm_provider: Optional[LLMProviderPlugin] = None,
     llm_config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Classify applicable Architecture lenses & entity semantic tiers via static facts + optional LLM."""
+    """Classify TOGAF BAITS lenses, entity tiers & domain/sub-domain estimates via static + LLM."""
     lenses = _deterministic_lens_scores(ontology)
+    domain_estimates = _extract_parsed_domains(ontology)
     entity_tiers: Dict[str, str] = {}
     used_llm = False
 
     if llm_provider is not None and llm_provider.name != "mock":
+        db_meta = ontology.metadata.get("database_schemas") or {}
+        db_tables = [
+            str(t.get("table_name"))
+            for t in (db_meta.get("tables") or [])[:25]
+            if isinstance(t, dict) and t.get("table_name")
+        ]
         summary_payload = {
             "project": ontology.project_name,
+            "parsed_domains": domain_estimates,
             "entities": [
                 {"id": e.id, "name": e.name, "kind": e.kind.value, "tech": e.technology}
                 for e in ontology.entities[:40]
             ],
             "fact_manifest": ontology.metadata.get("fact_manifest", {}),
-            "table_count": (ontology.metadata.get("database_schemas") or {}).get("table_count", 0),
+            "database_tables": db_tables,
+            "table_count": int(db_meta.get("table_count", 0)) if isinstance(db_meta, dict) else 0,
             "available_lenses": list(ARCHITECTURE_LENSES.keys()),
+            "baits_domains": BAITS_DOMAINS,
         }
         prompt = (
-            "Given this parsed architecture ontology, classify:\n"
-            "1) Which Architecture and Application & Runtime Layer lenses are applicable "
-            "(primary, secondary, or not_applicable) with a short rationale.\n"
-            "2) Semantic tier for key entities (Frontend UI, Backend Service, API Gateway, "
-            "Event Broker / Consumer, Data Repository, Database, AI / Agent Pipeline, "
+            "Given this parsed architecture ontology (domains, sub-domains, entities, DB tables, "
+            "and static facts), estimate and refine:\n"
+            "1) 'lenses': which TOGAF BAITS lenses are applicable (primary, secondary, "
+            "not_applicable) with a short rationale.\n"
+            "2) 'domain_estimates': refined list of {domain_name, sub_domains, services, "
+            "microservices, baits_domain, architectural_style, rationale} grouping related modules "
+            "into coherent domains, sub-domains, services, and microservices.\n"
+            "3) 'entity_tiers': map of entity_id -> semantic tier (Frontend UI, Backend Service, "
+            "API Gateway, Event Broker / Consumer, Data Repository, Database, AI / Agent Pipeline, "
             "Security Control, Infrastructure / DevOps).\n"
-            "Return ONLY JSON with keys 'lenses' (list of {lens_id, applicable, priority, rationale}) "
-            "and 'entity_tiers' (map of entity_id -> tier).\n\n" + json.dumps(summary_payload, indent=2)
+            "Return ONLY valid JSON with keys 'lenses', 'domain_estimates', and 'entity_tiers'.\n\n"
+            + json.dumps(summary_payload, indent=2)
         )
         try:
             raw = llm_provider.complete(
                 prompt=prompt,
-                system_prompt="You are a principal architect classifying architecture views and tiers.",
+                system_prompt="You are a principal architect classifying TOGAF BAITS views and domains.",
                 config=llm_config,
             ).strip()
             cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.DOTALL)
             parsed = json.loads(cleaned)
             if isinstance(parsed, dict):
                 entity_tiers = _apply_llm_lens_classification(parsed, lenses, ontology, llm_provider.name)
+                domain_estimates = _apply_llm_domain_estimates(
+                    parsed, domain_estimates, ontology, llm_provider.name
+                )
                 used_llm = True
         except Exception:
             used_llm = False
@@ -804,5 +905,6 @@ def classify_architecture_lenses(
         "applicable_count": sum(1 for item in lenses if item["applicable"]),
         "total_lenses": len(lenses),
         "lenses": lenses,
+        "domain_estimates": domain_estimates,
         "entity_tiers": entity_tiers,
     }

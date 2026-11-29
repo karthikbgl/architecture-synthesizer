@@ -8,6 +8,7 @@ import { ArchitectureDiagram } from "../components/ArchitectureDiagram";
 import { ArchitectureDriftPanel } from "../components/ArchitectureDriftPanel";
 import { ArchitectureHierarchyExplorer } from "../components/ArchitectureHierarchyExplorer";
 import { ArchitectureLensPanel } from "../components/ArchitectureLensPanel";
+import { DomainMappingView } from "../components/DomainMappingView";
 import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "../components/DiagramConfigPanel";
 import { GenerationProgress } from "../components/GenerationProgress";
 import { DEFAULT_GUARDRAILS, GuardrailsPanel } from "../components/GuardrailsPanel";
@@ -1607,5 +1608,57 @@ describe("PluginConfigForm & OutputPreview", () => {
       />
     );
     expect(screen.getAllByText(/Orders API/i).length).toBeGreaterThan(0);
+  });
+
+  it("renders DomainMappingView with domain, sub-domain, service, and microservice filters", async () => {
+    const user = userEvent.setup();
+    render(
+      <DomainMappingView
+        classifiedBy="llm:openai"
+        domains={[
+          {
+            domain_name: "Order Fulfillment",
+            sub_domains: ["Checkout", "Shipping"],
+            services: ["Orders Service"],
+            microservices: ["orders-api", "shipping-worker"],
+            baits_domain: "Application",
+            architectural_style: "Microservices",
+            rationale: "Handles end-to-end order lifecycle",
+            source: "llm:openai",
+          },
+          {
+            domain_name: "Customer Ledger",
+            sub_domains: [],
+            services: [],
+            microservices: [],
+            baits_domain: "Information",
+            architectural_style: "PostgreSQL",
+            source: "static",
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText(/Domain, Sub-Domain & Microservice Mappings \(2\)/i)).toBeInTheDocument();
+    expect(screen.getByText("Order Fulfillment")).toBeInTheDocument();
+    expect(screen.getByText("Checkout")).toBeInTheDocument();
+    expect(screen.getByText("Orders Service")).toBeInTheDocument();
+    expect(screen.getByText("orders-api")).toBeInTheDocument();
+
+    // Filter by BAITS domain
+    await user.click(screen.getByRole("button", { name: "Information" }));
+    expect(screen.queryByText("Order Fulfillment")).not.toBeInTheDocument();
+    expect(screen.getByText("Customer Ledger")).toBeInTheDocument();
+
+    // Reset to All and search
+    await user.click(screen.getByRole("button", { name: "All" }));
+    const search = screen.getByLabelText("Filter domain mappings");
+    await user.type(search, "shipping-worker");
+    expect(screen.getByText("Order Fulfillment")).toBeInTheDocument();
+    expect(screen.queryByText("Customer Ledger")).not.toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "no-such-domain");
+    expect(screen.getByText(/No domain mappings match/i)).toBeInTheDocument();
   });
 });

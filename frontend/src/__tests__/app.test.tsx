@@ -75,13 +75,13 @@ describe("ArchSynth End-to-End UI Flow", () => {
       const url = String(input);
       const method = (init?.method ?? "GET").toUpperCase();
       if (url.endsWith("/auth/register")) {
-        return mockJson({ id: "usr-1", email: "arch@test.io", full_name: "Arch", role: "architect", is_active: true }, 201);
+        return mockJson({ id: "usr-1", email: "arch@test.io", full_name: "Arch", role: "admin", is_active: true }, 201);
       }
       if (url.endsWith("/auth/login")) {
         return mockJson({
           access_token: "jwt-123",
           token_type: "bearer",
-          user: { id: "usr-1", email: "arch@test.io", full_name: "Arch", role: "architect", is_active: true },
+          user: { id: "usr-1", email: "arch@test.io", full_name: "Arch", role: "admin", is_active: true },
         });
       }
       if (url.endsWith("/auth/me")) {
@@ -89,7 +89,7 @@ describe("ArchSynth End-to-End UI Flow", () => {
           id: "usr-1",
           email: "arch@test.io",
           full_name: "Arch",
-          role: "architect",
+          role: "admin",
           is_active: true,
         });
       }
@@ -240,7 +240,12 @@ describe("ArchSynth End-to-End UI Flow", () => {
         return new Response(null, { status: 204 });
       }
       if (url.includes("/spin-off") && method === "POST") {
-        return mockJson({ ...project, id: "prj-2", name: "Spun Off App" }, 201);
+        const body = JSON.parse(String(init?.body ?? "{}")) as { name?: string };
+        const spunName = body.name || "Spun Off App";
+        return mockJson(
+          { ...project, id: spunName === "Payments Platform" ? "prj-1" : "prj-2", name: spunName },
+          201
+        );
       }
       if (url.includes("/observability/dashboard")) {
         return mockJson({
@@ -470,12 +475,11 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.type(screen.getByLabelText("Password"), "SuperSecure123!");
     await user.click(screen.getByRole("button", { name: "Create Account" }));
 
-    // Create project & open workspace (exercise template & LLM provider selectors)
-    await waitFor(() => expect(screen.getByText("Create Architecture Project")).toBeInTheDocument());
+    // Create project from template & open workspace
+    await waitFor(() => expect(screen.getByText("New Project")).toBeInTheDocument());
     await user.type(screen.getByPlaceholderText("Project name"), "Payments Platform");
     await user.type(screen.getByPlaceholderText("Short description"), "Core payments");
     await user.selectOptions(screen.getByLabelText("Project Template"), "tpl-enterprise-calm-langgraph");
-    await user.selectOptions(screen.getByLabelText("Project LLM Provider"), "mock");
     await user.click(screen.getByRole("button", { name: "Create Project" }));
     await waitFor(() => expect(screen.getByText("Payments Platform")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Open Workspace" }));
@@ -578,6 +582,7 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getByRole("button", { name: "FINOS CALM" }));
     await user.click(screen.getByRole("button", { name: "Markdown" }));
     await user.click(screen.getByRole("button", { name: "Copy" }));
+    await user.click(screen.getByRole("button", { name: /Download \./i }));
     await waitFor(() => expect(screen.getAllByText("Schema Valid").length).toBeGreaterThanOrEqual(1));
 
     // Edit artifact in right-side chat, force regenerate, resize 3 panes, & publish to storage
@@ -610,7 +615,7 @@ describe("ArchSynth End-to-End UI Flow", () => {
     fireEvent.doubleClick(rightSplitter);
 
     // Project Observability tab
-    await user.click(screen.getByRole("button", { name: "Observability" }));
+    await user.click(screen.getAllByRole("button", { name: "Observability" })[1]);
     await waitFor(() =>
       expect(screen.getByText(/Monitoring & LLM Observability Dashboard/i)).toBeInTheDocument()
     );
@@ -633,7 +638,7 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await user.click(screen.getAllByRole("button", { name: "Spin Off Project" })[0]);
     await waitFor(() => expect(screen.getByText("Spun Off App")).toBeInTheDocument());
 
-    await user.click(screen.getByRole("button", { name: "Observability Dashboard" }));
+    await user.click(screen.getAllByRole("button", { name: "Observability" })[0]);
     await waitFor(() => expect(screen.getByText("Total Traces")).toBeInTheDocument());
 
     // Back to Projects and Sign Out
@@ -707,9 +712,16 @@ describe("ArchSynth End-to-End UI Flow", () => {
     );
 
     // Mount simulates a full page refresh — should stay logged in & reopen saved project
+    const user = userEvent.setup();
     const { unmount } = render(<App />);
     await waitFor(() => expect(screen.getByText("Persisted Platform")).toBeInTheDocument());
+    // Non-admin architects cannot see Super Admin Config; Specs & Export shows clean empty state
+    expect(screen.queryByRole("button", { name: "Config" })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Conversational Architecture Studio")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Specs & Export" }));
+    expect(screen.getByText(/No specification generated yet/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Templates" }));
+    expect(screen.queryByText(/Create Custom Template/i)).not.toBeInTheDocument();
     unmount();
 
     // Expired JWT (401 from /auth/me) should automatically clear session and show Login
@@ -835,7 +847,7 @@ describe("ArchSynth End-to-End UI Flow", () => {
     await waitFor(() => expect(screen.getByText("Legacy Billing")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Delete Legacy Billing" }));
     await waitFor(() => expect(screen.queryByText("Legacy Billing")).not.toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: /RBAC & Directory/i }));
+    await user.click(screen.getByRole("button", { name: /Super Admin/i }));
     await waitFor(() => expect(screen.getByText("Enterprise Architect")).toBeInTheDocument());
     await user.selectOptions(screen.getByLabelText("Role for architect@archsynth.local"), "admin");
     await user.click(screen.getByRole("button", { name: "Refresh Users" }));

@@ -7,6 +7,7 @@ import {
   BAITS_DOMAINS,
 } from "../components/ArchitectureLensPanel";
 import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "../components/DiagramConfigPanel";
+import { DomainMappingView } from "../components/DomainMappingView";
 import { GenerationProgress } from "../components/GenerationProgress";
 import { DEFAULT_GUARDRAILS, GuardrailsPanel } from "../components/GuardrailsPanel";
 import { LangfuseDashboard } from "../components/LangfuseDashboard";
@@ -62,23 +63,30 @@ const JOURNEY_STEPS: Array<{
   ariaLabel: string;
   title: string;
   subtitle: string;
+  adminOnly?: boolean;
 }> = [
-  { id: "config", ariaLabel: "Config", title: "1. Config & Guardrails", subtitle: "LLM, ontology engine & safety" },
-  { id: "sources", ariaLabel: "Sources", title: "2. Connect Sources", subtitle: "Repos, docs, diagrams" },
-  { id: "ontology", ariaLabel: "Ontology", title: "3. Build Ontology", subtitle: "Discover, graph & eval" },
+  { id: "sources", ariaLabel: "Sources", title: "1. Connect Sources", subtitle: "Repos, docs, diagrams" },
+  { id: "ontology", ariaLabel: "Ontology", title: "2. Build Ontology", subtitle: "Discover, graph & eval" },
   {
     id: "synthesize",
     ariaLabel: "Architecture Lens",
-    title: "4. Architecture Lens",
+    title: "3. Architecture Lens",
     subtitle: "TOGAF BAITS domains & lenses",
   },
   {
     id: "exports",
     ariaLabel: "Specs & Export",
-    title: "5. Specs & Export",
+    title: "4. Specs & Export",
     subtitle: "Structurizr, CALM, C4 · JSON, YAML, MD",
   },
-  { id: "observability", ariaLabel: "Observability", title: "6. Monitor & Telemetry", subtitle: "Traces & guardrail scores" },
+  { id: "observability", ariaLabel: "Observability", title: "5. Monitor & Telemetry", subtitle: "Traces & guardrail scores" },
+  {
+    id: "config",
+    ariaLabel: "Config",
+    title: "Super Admin · Config",
+    subtitle: "LLM, guardrails & template settings",
+    adminOnly: true,
+  },
 ];
 
 interface ProjectWorkspaceProps {
@@ -87,6 +95,7 @@ interface ProjectWorkspaceProps {
   plugins: PluginCatalog;
   templates: ProjectTemplateRecord[];
   editable: boolean;
+  isSuperAdmin?: boolean;
   userPreferences?: UserPreferences;
   onProjectUpdated: (proj: ProjectRecord) => void;
   onBack: () => void;
@@ -98,11 +107,12 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
   plugins,
   templates,
   editable,
+  isSuperAdmin = false,
   userPreferences,
   onProjectUpdated,
   onBack,
 }) => {
-  const [step, setStep] = useState<WorkspaceStep>("config");
+  const [step, setStep] = useState<WorkspaceStep>("sources");
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [sources, setSources] = useState<SourceRecord[]>([]);
@@ -543,10 +553,8 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
           </button>
           <h2 style={{ marginBottom: "0.2rem" }}>{project.name}</h2>
           <small className="muted">
-            Target: {project.config.output_target.toUpperCase()} (
-            {project.config.output_format.toUpperCase()}) · Template:{" "}
-            {project.config.template_id || "none"} · Ontology: {project.config.ontology_engine} ·
-            LLM: {project.config.llm_provider} · Guardrails: {guardrailsActive ? "On" : "Off"}
+            {project.config.template_id ? `Template: ${project.config.template_id} · ` : ""}
+            {project.config.output_target.toUpperCase()} ({project.config.output_format.toUpperCase()})
           </small>
         </div>
         <button
@@ -582,7 +590,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
             Onboarding Journey
           </small>
           <div className="onboarding-steps">
-            {JOURNEY_STEPS.map((item) => (
+            {JOURNEY_STEPS.filter((item) => !item.adminOnly || isSuperAdmin).map((item) => (
               <React.Fragment key={item.id}>
                 <button
                   type="button"
@@ -919,7 +927,7 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
             />
           ) : null}
 
-          {step === "config" ? (
+          {step === "config" && isSuperAdmin ? (
             <section>
               <article>
                 <header>
@@ -1309,6 +1317,13 @@ export const ProjectWorkspacePage: React.FC<ProjectWorkspaceProps> = ({
                 onGenerateSingle={(lens) => handleSynthesizeSingleRun(undefined, undefined, false, lens)}
                 onGenerateAll={handleSynthesizeAllLenses}
               />
+
+              {effectiveLensClassifications?.domain_estimates?.length ? (
+                <DomainMappingView
+                  domains={effectiveLensClassifications.domain_estimates}
+                  classifiedBy={effectiveLensClassifications.classified_by}
+                />
+              ) : null}
 
               {isSynthesizing ? (
                 <GenerationProgress mode="synthesis" label={synthesizingLabel} />

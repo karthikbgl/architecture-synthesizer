@@ -1,18 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ApiClient, ApiError } from "./api/client";
-import { ApiKeyHelp } from "./components/ApiKeyHelp";
-import { DEFAULT_DIAGRAM_CONFIG, DiagramConfigPanel } from "./components/DiagramConfigPanel";
-import { DEFAULT_GUARDRAILS, GuardrailsPanel } from "./components/GuardrailsPanel";
 import { LangfuseDashboard } from "./components/LangfuseDashboard";
-import { PluginConfigForm } from "./components/PluginConfigForm";
 import { TemplatesStudio } from "./components/TemplatesStudio";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { UserPreferencesPanel } from "./components/UserPreferencesPanel";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectWorkspacePage } from "./pages/ProjectWorkspacePage";
 import type {
-  DiagramStyleConfig,
-  LLMGuardrailsConfig,
   PluginCatalog,
   ProjectConfig,
   ProjectRecord,
@@ -20,7 +14,7 @@ import type {
   TokenResponse,
   UserRecord,
 } from "./types/api";
-import { buildSchemaDefaults, canEdit } from "./utils/format";
+import { canEdit } from "./utils/format";
 import {
   clearSession,
   loadSession,
@@ -64,13 +58,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
   const [restoredProjectId] = useState<string | null>(initialUi.activeProjectId);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
-  const [newTarget, setNewTarget] = useState("calm");
-  const [newFormat, setNewFormat] = useState("json");
-  const [newLlm, setNewLlm] = useState("mock");
-  const [newLlmCfg, setNewLlmCfg] = useState<Record<string, unknown>>({});
   const [newTemplateId, setNewTemplateId] = useState("tpl-enterprise-calm-langgraph");
-  const [newGuardrails, setNewGuardrails] = useState<LLMGuardrailsConfig>(DEFAULT_GUARDRAILS);
-  const [newDiagramCfg, setNewDiagramCfg] = useState<DiagramStyleConfig>(DEFAULT_DIAGRAM_CONFIG);
   const [directoryUsers, setDirectoryUsers] = useState<UserRecord[]>([]);
 
   useEffect(() => {
@@ -80,19 +68,12 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
     if (prefs.theme === "dark" || prefs.theme === "light") {
       document.documentElement.dataset.theme = prefs.theme;
     }
-    setNewTarget(prefs.default_output_target);
-    setNewFormat(prefs.default_output_format);
-    setNewDiagramCfg((prev) => ({
-      ...prev,
-      framework: prefs.default_diagram_framework,
-      visualizer_3d: prefs.default_visualizer_3d,
-    }));
   }, [user?.preferences]);
 
   const api = useMemo(() => new ApiClient(apiBaseUrl, () => token), [apiBaseUrl, token]);
-  const activeLlmDesc = useMemo(
-    () => (plugins.llm ?? []).find((d) => d.name === newLlm),
-    [plugins.llm, newLlm]
+  const selectedTemplate = useMemo(
+    () => templates.find((t) => t.id === newTemplateId) ?? templates[0] ?? null,
+    [templates, newTemplateId]
   );
 
   useEffect(() => {
@@ -148,26 +129,20 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
   }
 
   const editable = canEdit(user.role);
+  const isSuperAdmin = user.role === "admin";
 
   const handleCreateProject = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     if (!newName.trim()) return;
-    const created = await api.createProject(newName, newDesc, {
-      ...DEFAULT_CONFIG,
-      output_target: newTarget,
-      output_format: newFormat,
-      llm_provider: newLlm,
-      llm_config: newLlmCfg,
-      template_id: newTemplateId || null,
-      guardrails: newGuardrails,
-      diagram_config: newDiagramCfg,
-    });
+    const created = selectedTemplate
+      ? await api.spinOffProject(selectedTemplate.id, {
+          name: newName.trim(),
+          description: newDesc.trim() || undefined,
+        })
+      : await api.createProject(newName.trim(), newDesc.trim(), DEFAULT_CONFIG);
     setProjects((prev) => [created, ...prev]);
     setNewName("");
     setNewDesc("");
-    setNewLlmCfg({});
-    setNewGuardrails(DEFAULT_GUARDRAILS);
-    setNewDiagramCfg(DEFAULT_DIAGRAM_CONFIG);
   };
 
   return (
@@ -223,7 +198,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                   setView("observability");
                 }}
               >
-                Observability Dashboard
+                Observability
               </button>
             </li>
             <li>
@@ -242,7 +217,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                 Preferences
               </button>
             </li>
-            {user.role === "admin" ? (
+            {isSuperAdmin ? (
               <li>
                 <button
                   type="button"
@@ -257,7 +232,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
                     void api.listUsers().then(setDirectoryUsers).catch(() => {});
                   }}
                 >
-                  RBAC &amp; Directory
+                  Super Admin
                 </button>
               </li>
             ) : null}
@@ -300,6 +275,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
             plugins={plugins}
             templates={templates}
             editable={editable}
+            isSuperAdmin={isSuperAdmin}
             userPreferences={user.preferences}
             onProjectUpdated={(updated) => {
               setActiveProject(updated);
@@ -313,6 +289,7 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
             plugins={plugins}
             templates={templates}
             editable={editable}
+            canAuthor={isSuperAdmin}
             onTemplatesChange={setTemplates}
             onProjectSpunOff={(created) => {
               setProjects((prev) => [created, ...prev]);
@@ -391,115 +368,45 @@ export const App: React.FC<AppProps> = ({ apiBaseUrl = "", initialAuth = null })
             {editable ? (
               <article className="onboarding-form-card">
                 <header>
-                  <h3 style={{ marginBottom: "0.2rem" }}>Create Architecture Project</h3>
+                  <h3 style={{ marginBottom: "0.2rem" }}>New Project</h3>
                   <small className="muted">
-                    Follow top-to-bottom onboarding, then open the workspace to attach sources and
-                    chat with the right-side assistant.
+                    Select a template configured by Super Admin. All LLM, guardrail, and artifact
+                    settings are inherited automatically.
                   </small>
                 </header>
                 <form onSubmit={(e) => void handleCreateProject(e)}>
-                  <div className="onboarding-section">
-                    <small className="step-kicker">Step 1 · Project Identity</small>
-                    <input
-                      placeholder="Project name"
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      required
-                    />
-                    <input
-                      placeholder="Short description"
-                      value={newDesc}
-                      onChange={(e) => setNewDesc(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="onboarding-section">
-                    <small className="step-kicker">Step 2 · Blueprint Template &amp; Output</small>
-                    <label>
-                      Project Template
-                      <select
-                        aria-label="Project Template"
-                        value={newTemplateId}
-                        onChange={(e) => setNewTemplateId(e.target.value)}
-                      >
-                        <option value="">No Template</option>
-                        {templates.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="grid">
-                      <label>
-                        Output Standard
-                        <select value={newTarget} onChange={(e) => setNewTarget(e.target.value)}>
-                          <option value="calm">FINOS CALM</option>
-                          <option value="c4">C4 Model</option>
-                          <option value="structurizr">Structurizr</option>
-                          <option value="ontology_graph">Ontology JSON-LD</option>
-                        </select>
-                      </label>
-                      <label>
-                        Format
-                        <select value={newFormat} onChange={(e) => setNewFormat(e.target.value)}>
-                          <option value="json">JSON</option>
-                          <option value="yaml">YAML</option>
-                          <option value="markdown">Markdown (.md)</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div className="onboarding-section">
-                    <small className="step-kicker">Step 3 · LLM Provider &amp; Guardrails</small>
-                    <label>
-                      Project LLM Provider
-                      <select
-                        aria-label="Project LLM Provider"
-                        value={newLlm}
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          setNewLlm(next);
-                          const desc = (plugins.llm ?? []).find((d) => d.name === next);
-                          setNewLlmCfg(buildSchemaDefaults(desc?.config_schema.properties));
-                        }}
-                      >
-                        {(plugins.llm ?? []).map((p) => (
-                          <option key={p.name} value={p.name}>
-                            {p.display_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    {activeLlmDesc ? (
-                      <details>
-                        <summary>LLM Provider Settings ({activeLlmDesc.display_name})</summary>
-                        <PluginConfigForm
-                          descriptor={activeLlmDesc}
-                          value={newLlmCfg}
-                          onChange={setNewLlmCfg}
-                        />
-                        <ApiKeyHelp provider={newLlm} />
-                      </details>
-                    ) : null}
-
-                    <details>
-                      <summary>
-                        Visual Diagram Structure ({newDiagramCfg.framework.toUpperCase()})
-                      </summary>
-                      <DiagramConfigPanel value={newDiagramCfg} onChange={setNewDiagramCfg} />
-                    </details>
-
-                    <details>
-                      <summary>
-                        LLM Response Guardrails ({newGuardrails.enabled ? "Active" : "Off"})
-                      </summary>
-                      <GuardrailsPanel value={newGuardrails} onChange={setNewGuardrails} />
-                    </details>
-                  </div>
-
+                  <input
+                    placeholder="Project name"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    required
+                  />
+                  <input
+                    placeholder="Short description"
+                    value={newDesc}
+                    onChange={(e) => setNewDesc(e.target.value)}
+                  />
+                  <label>
+                    Project Template
+                    <select
+                      aria-label="Project Template"
+                      value={selectedTemplate?.id ?? ""}
+                      onChange={(e) => setNewTemplateId(e.target.value)}
+                    >
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedTemplate ? (
+                    <small className="muted" style={{ display: "block", marginBottom: "0.85rem" }}>
+                      {selectedTemplate.default_config.output_target.toUpperCase()} ·{" "}
+                      {selectedTemplate.default_config.output_format.toUpperCase()} · LLM:{" "}
+                      {selectedTemplate.default_config.llm_provider}
+                    </small>
+                  ) : null}
                   <button type="submit">Create Project</button>
                 </form>
               </article>

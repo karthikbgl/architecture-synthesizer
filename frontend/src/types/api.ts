@@ -442,6 +442,17 @@ export interface LensClassificationItem {
   source: string;
 }
 
+export interface DomainEstimateItem {
+  domain_name: string;
+  sub_domains: string[];
+  services?: string[];
+  microservices?: string[];
+  baits_domain: string;
+  architectural_style: string;
+  rationale?: string;
+  source: string;
+}
+
 export interface LensClassificationReport {
   category: string;
   categories?: string[];
@@ -449,6 +460,7 @@ export interface LensClassificationReport {
   applicable_count: number;
   total_lenses: number;
   lenses: LensClassificationItem[];
+  domain_estimates?: DomainEstimateItem[];
   entity_tiers?: Record<string, string>;
 }
 
